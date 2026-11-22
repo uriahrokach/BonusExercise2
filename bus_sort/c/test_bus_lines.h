@@ -12,7 +12,7 @@
  * @param start Pointer to the start of the array.
  * @param end Pointer to the end of the array.
  *
- * @return EXIT_SUCCESS if the array is sorted, EXIT_FAILURE if not.
+ * @return TEST_SUCCESS if the array is sorted, TEST_FAILURE if not.
  */
 int is_sorted_by_distance (const BusLine *start, const BusLine *end);
 
@@ -22,7 +22,7 @@ int is_sorted_by_distance (const BusLine *start, const BusLine *end);
  * @param start Pointer to the start of the array.
  * @param end Pointer to the end of the array.
  *
- * @return EXIT_SUCCESS if the array is sorted, EXIT_FAILURE if not.
+ * @return TEST_SUCCESS if the array is sorted, TEST_FAILURE if not.
  */
 int is_sorted_by_duration (const BusLine *start, const BusLine *end);
 
@@ -32,7 +32,7 @@ int is_sorted_by_duration (const BusLine *start, const BusLine *end);
  * @param start Pointer to the start of the array.
  * @param end Pointer to the end of the array.
  *
- * @return EXIT_SUCCESS if the array is sorted, EXIT_FAILURE if not.
+ * @return TEST_SUCCESS if the array is sorted, TEST_FAILURE if not.
  */
 int is_sorted_by_frequency (const BusLine *start, const BusLine *end);
 
@@ -42,21 +42,22 @@ int is_sorted_by_frequency (const BusLine *start, const BusLine *end);
  * @param start Pointer to the start of the array.
  * @param end Pointer to the end of the array.
  *
- * @return EXIT_SUCCESS if the array is sorted, EXIT_FAILURE if not.
+ * @return TEST_SUCCESS if the array is sorted, TEST_FAILURE if not.
  */
 int is_sorted_by_name (const BusLine *start, const BusLine *end);
 
 /**
  * Tests if an original BusLine array and and a sorted BusLine array have the
- * same elements. This relies on the fact the array only contains unique
- * elements.
+ * same elements: every field of every line is compared, and a line that
+ * appears twice in one array must appear twice in the other.
  *
  * @param start_sorted Pointer to the start of the sorted array.
  * @param end_sorted Pointer to the end of the sorted array.
  * @param start_original Pointer to the start of the original array.
  * @param end_original Pointer to the end of the original array.
  *
- * @return EXIT_SUCCESS if the arrays have equal elements, EXIT_FAILURE if not.
+ * @return TEST_SUCCESS if the arrays have equal elements, TEST_FAILURE if
+ * not.
  */
 int is_equal (const BusLine *start_sorted,
               const BusLine *end_sorted,

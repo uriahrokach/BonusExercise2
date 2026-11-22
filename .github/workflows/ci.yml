@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run that is still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (format, lint, tests) on ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: bus_sort
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-dependency-glob: bus_sort/uv.lock
+
+      - name: Install dependencies (fails if uv.lock is out of date)
+        run: uv sync --locked
+
+      # The committed lib/libbus_sort.so is not trusted: rebuild it from the C
+      # sources, so the tests always run against the code in this commit.
+      - name: Build the shared library from source
+        run: make clean && make
+
+      - name: Format check (ruff)
+        run: uv run ruff format --check .
+
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
+      - name: Tests (pytest)
+        run: uv run pytest -q
+
+  c-build:
+    name: C (strict warnings, CMake)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile with warnings as errors
+        working-directory: bus_sort
+        run: >
+          gcc -std=c99 -O2 -Wall -Wextra -Wpedantic -Werror
+          -o "$RUNNER_TEMP/sort_lines"
+          c/main.c c/sort_bus_lines.c c/test_bus_lines.c
+
+      - name: Build with CMake
+        run: |
+          cmake -S bus_sort -B "$RUNNER_TEMP/cmake-build"
+          cmake --build "$RUNNER_TEMP/cmake-build"
+
+      - name: The program's built-in test mode passes
+        run: |
+          printf '4\nl30,500,60,5\na12,100,90,20\nz9,900,15,1\nb7,300,40,50\n' \
+            | "$RUNNER_TEMP/cmake-build/MovitEx2" test
+
+  valgrind:
+    name: C memory check (valgrind)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+
+      - name: Run the C program under valgrind (valid and hostile inputs)
+        run: bash bus_sort/tests/memcheck.sh

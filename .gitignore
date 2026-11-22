@@ -221,3 +221,6 @@ __marimo__/
 
 # Jetbrains
 .idea/
+# Keep the prebuilt shared library of the Python binding (see bus_sort/Makefile)
+!bus_sort/lib/
+!bus_sort/lib/*.so

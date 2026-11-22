@@ -49,19 +49,19 @@ void swap_lines(BusLine *line1, BusLine *line2)
 // See full documentation in header file
 BusLine *partition (BusLine *start, BusLine *end, SortType sort_type)
 {
-    BusLine *smallest = start - 1;
+    BusLine *next_slot = start;  // where the next not-larger element goes
     for (BusLine *line = start; line < end; line++)
     {
         const BusLine *result = compare_lines(line, end, sort_type);
         if (result != line)
         {
-            smallest++;
-            swap_lines(line, smallest);
+            swap_lines(line, next_slot);
+            next_slot++;
         }
     }
 
-    swap_lines(smallest + 1, end);
-    return smallest + 1;
+    swap_lines(next_slot, end);
+    return next_slot;
 }
 
 // See full documentation in header file
@@ -72,15 +72,22 @@ void bus_quick_sort (BusLine *start, BusLine *end, SortType sort_type)
         return;
     }
     BusLine *pivot = partition(start, end, sort_type);
-    bus_quick_sort(start, pivot - 1, sort_type);
-    bus_quick_sort(pivot, end, sort_type);
+    if (pivot > start)
+    {
+        bus_quick_sort(start, pivot - 1, sort_type);
+    }
+    bus_quick_sort(pivot + 1, end, sort_type);
 }
 
 // See full documentation in header file
 void bus_bubble_sort (BusLine *start, BusLine *end)
 {
+    if (start == NULL || end < start)
+    {
+        return;
+    }
     size_t length = end - start + 1;
-    for (size_t i = 0; i < length - 1; i++)
+    for (size_t i = 0; i + 1 < length; i++)
     {
         for (BusLine *j = start; j < end - i; j++)
         {

@@ -1,3 +1,5 @@
+#include <errno.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,8 +9,8 @@
 
 #define BUFFER_SIZE 60
 #define DECIMAL_BASE 10
+#define MAX_LINE_COUNT 100000
 
-#define BUS_LINE_PARAMETERS 4
 #define MIN_DISTANCE 0
 #define MAX_DISTANCE 1000
 #define MIN_DURATION 10
@@ -23,19 +25,22 @@
 #define FREQUENCY_COMMAND "frequency"
 #define NAME_COMMAND "name"
 
+#define STR_(x) #x
+#define STR(x) STR_(x)
+
 #define USAGE_ERR "Usage: ./sort_lines " \
-    "(distance | duration | test | frequency)\n"
+    "(distance | duration | frequency | name | test)\n"
 #define LINE_NUM_INPUT_ERR "Error: Number of lines must be an integer.\n"
-#define LINE_NUM_RANGE_ERR "Error: Number of lines should be a positive" \
-    "integer\n"
+#define LINE_NUM_RANGE_ERR "Error: Number of lines should be a positive " \
+    "integer of at most " STR(MAX_LINE_COUNT) ".\n"
 #define INVALID_INPUT_ERR "Error: Invalid input.\n"
 #define INVALID_LINE_ERR "Error: Failed to parse user input.\n"
 #define INVALID_DISTANCE_ERR "Error: Distance should be an integer between " \
-    "0 and 1000.\n"
+    STR(MIN_DISTANCE) " and " STR(MAX_DISTANCE) ".\n"
 #define INVALID_DURATION_ERR "Error: Duration should be an integer between " \
-    "10 and 100.\n"
+    STR(MIN_DURATION) " and " STR(MAX_DURATION) ".\n"
 #define INVALID_FREQUENCY_ERR "Error: Frequency should be an integer " \
-    " between 10 and 100.\n"
+    "between " STR(MIN_FREQUENCY) " and " STR(MAX_FREQUENCY) ".\n"
 #define INVALID_LINE_NAME_ERR "Error: Line name must contain numbers and " \
     "small letters or numbers only.\n"
 
@@ -76,13 +81,48 @@ typedef struct
 } ArgParser;
 
 
+#define READ_OK 1
+#define READ_EOF 0
+#define READ_TOO_LONG (-1)
+
+/**
+ * Reads one line from stdin into a buffer. A line that does not fit is
+ * discarded up to its end, so it cannot be mistaken for the next line.
+ *
+ * @param buffer - the buffer to read into.
+ * @param size - the size of the buffer.
+ * @return READ_OK, READ_EOF (end of input or read error) or READ_TOO_LONG.
+ */
+static int read_line(char *buffer, const size_t size)
+{
+    if (fgets(buffer, (int) size, stdin) == NULL)
+    {
+        return READ_EOF;
+    }
+    if (strchr(buffer, '\n') != NULL)
+    {
+        return READ_OK;
+    }
+    int c = getchar();
+    if (c == EOF)
+    {
+        return READ_OK;  // last line of the input, without a newline
+    }
+    while (c != '\n' && c != EOF)
+    {
+        c = getchar();
+    }
+    return READ_TOO_LONG;
+}
+
 /**
  * Parses the number of lines as a parameter from stdin.
  *
  * @param num_lines - pointer to the num_line variable.
- * @return EXIT_SUCCESS if succeeded to parse, else EXIT_FAILURE.
+ * @return true if a number was parsed, false on end of input (EOF) or a read
+ *         error.
  */
-void input_num_lines(int *num_lines)
+bool input_num_lines(int *num_lines)
 {
     char buffer[BUFFER_SIZE];
     bool success = false;
@@ -90,26 +130,34 @@ void input_num_lines(int *num_lines)
     {
         char *endptr;
         printf("Enter number of lines. Then enter\n");
-        if (fgets(buffer, sizeof(buffer), stdin) == NULL)
+        const int status = read_line(buffer, sizeof(buffer));
+        if (status == READ_EOF)
         {
-            printf(INVALID_INPUT_ERR);
+            return false;
+        }
+        if (status == READ_TOO_LONG)
+        {
+            printf(LINE_NUM_INPUT_ERR);
             continue;
         }
-        *num_lines = (int) strtol(buffer, &endptr, DECIMAL_BASE);
-        if (endptr == buffer || *endptr != '\n')
+        errno = 0;
+        const long value = strtol(buffer, &endptr, DECIMAL_BASE);
+        if (endptr == buffer || (*endptr != '\n' && *endptr != '\0')
+            || errno == ERANGE)
         {
             printf(LINE_NUM_INPUT_ERR);
         }
-        else if (*num_lines <= 0)
+        else if (value <= 0 || value > MAX_LINE_COUNT)
         {
             printf(LINE_NUM_RANGE_ERR);
         }
         else
         {
+            *num_lines = (int) value;
             success = true;
         }
     }
-
+    return true;
 }
 
 /**
@@ -163,36 +211,91 @@ int check_bus_line_validity(const BusLine *bus_line)
 }
 
 /**
+ * Parses one integer field of a bus line. The number must fit in an int and
+ * must be followed by the given terminator.
+ *
+ * @param cursor - pointer to the position to parse from. Advanced past the
+ *                 terminator on success.
+ * @param out - where to store the number.
+ * @param terminator - the character that must follow the number.
+ * @return true if the field was parsed, else false.
+ */
+static bool parse_int_field(char **cursor, int *out, const char terminator)
+{
+    char *end;
+    errno = 0;
+    const long value = strtol(*cursor, &end, DECIMAL_BASE);
+    if (end == *cursor || errno == ERANGE || value < INT_MIN
+        || value > INT_MAX || *end != terminator)
+    {
+        return false;
+    }
+    *out = (int) value;
+    *cursor = (*end == '\0') ? end : end + 1;
+    return true;
+}
+
+/**
+ * Parses a line of the form "name,distance,duration,frequency". Anything
+ * after the frequency, or a number that does not fit in an int, is an error.
+ *
+ * @param line - the text of the line. Its trailing newline is removed.
+ * @param bus_line - the (zeroed) bus line to fill.
+ * @return true if the whole line was parsed, else false.
+ */
+static bool parse_bus_line(char *line, BusLine *bus_line)
+{
+    line[strcspn(line, "\n")] = '\0';
+    const char *comma = strchr(line, ',');
+    if (comma == NULL || comma == line || (size_t) (comma - line) >= NAME_LEN)
+    {
+        return false;
+    }
+    const size_t name_len = (size_t) (comma - line);
+    memcpy(bus_line->name, line, name_len);
+    bus_line->name[name_len] = '\0';
+
+    char *cursor = line + name_len + 1;
+    return parse_int_field(&cursor, &bus_line->distance, ',')
+        && parse_int_field(&cursor, &bus_line->duration, ',')
+        && parse_int_field(&cursor, &bus_line->frequency, '\0');
+}
+
+/**
  * Receives a bus line struct from stdin. Tries again until success.
  *
  * @param bus_line pointer to the bus line.
+ * @return true on success, false on end of input (EOF) or a read error.
  */
-void input_bus_line(BusLine *bus_line)
+bool input_bus_line(BusLine *bus_line)
 {
     bool success = false;
     char buffer[BUFFER_SIZE];
     while (!success)
     {
         printf(INPUT_LINE_MESSAGE);
-        if (fgets(buffer, sizeof(buffer), stdin) == NULL)
+        const int status = read_line(buffer, sizeof(buffer));
+        if (status == READ_EOF)
         {
-            printf(INVALID_INPUT_ERR);
-            continue;
+            return false;
         }
-        const int parsed = sscanf(
-            buffer, "%20[^,],%d,%d,%d", bus_line->name, &bus_line->distance,
-            &bus_line->duration, &bus_line->frequency
-            );
-
-        if (parsed != BUS_LINE_PARAMETERS)
+        if (status == READ_TOO_LONG)
         {
             printf(INVALID_LINE_ERR);
+            continue;
+        }
+        memset(bus_line, 0, sizeof(*bus_line));
+        if (!parse_bus_line(buffer, bus_line))
+        {
+            printf(INVALID_LINE_ERR);
+            continue;
         }
         if (check_bus_line_validity(bus_line) == EXIT_SUCCESS)
         {
             success = true;
         }
     }
+    return true;
 }
 
 /**
@@ -204,17 +307,26 @@ void input_bus_line(BusLine *bus_line)
 int input_bus_line_array(BusLine **start, BusLine **end)
 {
     int num_lines;
-    input_num_lines(&num_lines);
+    if (!input_num_lines(&num_lines))
+    {
+        return EXIT_FAILURE;
+    }
 
-    *start = malloc(num_lines * sizeof(BusLine));
+    *start = calloc((size_t) num_lines, sizeof(BusLine));
     if (*start == NULL)
     {
+        fprintf(stderr, "Error: out of memory.\n");
         return EXIT_FAILURE;
     }
     *end = *start + num_lines - 1;
     for (int i = 0; i < num_lines; i++)
     {
-        input_bus_line(*start + i);
+        if (!input_bus_line(*start + i))
+        {
+            free(*start);
+            *start = NULL;
+            return EXIT_FAILURE;
+        }
     }
     return EXIT_SUCCESS;
 }
@@ -254,12 +366,12 @@ int copy_bus_lines(const BusLine *orig_start, const BusLine *orig_end,
 /**
  * Judge the result of a given test function and prints input accordingly.
  *
- * @param result - The result of the test - EXIT_SUCCESS on success, else
- *                 EXIT_FAILURE.
+ * @param result - The result of the test - TEST_SUCCESS on success, else
+ *                 TEST_FAILURE.
  * @param index - The index of the test itself.
  * @param test_type - The type of the test.
  *
- * @return EXIT_SUCCESS if test was successful, else EXIT_FAILURE.
+ * @return TEST_SUCCESS if test was successful, else TEST_FAILURE.
  */
 int judge_test(const int result, const int index, const char *test_type)
 {
@@ -280,7 +392,7 @@ int judge_test(const int result, const int index, const char *test_type)
  * @param end - The pointer to the end of the array.
  * @param test_num - The number of the test in the test suite.
  *
- * @return EXIT_SUCCESS if test was successful, else EXIT_FAILURE.
+ * @return TEST_SUCCESS if test was successful, else TEST_FAILURE.
  */
 int execute_single_test(const TestCase test, BusLine *start, BusLine *end,
     const int test_num)

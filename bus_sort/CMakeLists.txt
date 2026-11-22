@@ -3,4 +3,4 @@ project(MovitEx2 C)
 
 set(CMAKE_C_STANDARD 99)
 
-add_executable(MovitEx2 main.c sort_bus_lines.c test_bus_lines.c)
+add_executable(MovitEx2 c/main.c c/sort_bus_lines.c c/test_bus_lines.c)
