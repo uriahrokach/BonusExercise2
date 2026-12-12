@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.config import Settings
-from app.db.models import Chunk
+from app.db.models import EMBEDDING_DIMENSIONS, Chunk
 from app.domain.materials import process_next_material
 from app.storage import CONTENT_TYPE, Storage
 from helpers import FakeGoogle, join, sign_in_as
@@ -36,13 +36,18 @@ def upload(client: TestClient, course: str, filename: str, content: bytes) -> st
     return started["material_id"]
 
 
+def fake_embed(text: str) -> list[float]:
+    """Stands in for the real model, which is a 2.3 GB download."""
+    return [float(len(text))] * EMBEDDING_DIMENSIONS
+
+
 def run_worker(settings: Settings, storage: Storage) -> list[Chunk]:
     """Process everything that is waiting, then return all stored chunks."""
 
     async def run() -> list[Chunk]:
         engine = create_async_engine(settings.database_url)
         async with AsyncSession(engine, expire_on_commit=False) as db:
-            while await process_next_material(db, storage):
+            while await process_next_material(db, storage, fake_embed):
                 pass
             chunks = await db.scalars(select(Chunk).order_by(Chunk.position))
             found = list(chunks)
@@ -65,6 +70,7 @@ def test_uploaded_pdf_becomes_chunks_with_page_numbers(
     own = [chunk for chunk in chunks if str(chunk.material_id) == material_id]
     assert [chunk.page for chunk in own] == [1, 2]
     assert "det(A − λI) = 0" in own[0].text
+    assert list(own[0].embedding) == fake_embed(own[0].text)
 
 
 @pytest.mark.parametrize(

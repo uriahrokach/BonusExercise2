@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.config import Settings
 from app.domain.materials import process_next_material
+from app.embedding import Embedder
 from app.storage import Storage
 
 POLL_SECONDS = 2
@@ -20,6 +21,8 @@ async def run_worker() -> None:
     settings = Settings()
     storage = Storage(settings)
     await asyncio.to_thread(storage.create_bucket_if_missing)
+    logger.info("Loading the embedding model (about 2.3 GB to download the first time)")
+    embedder = await asyncio.to_thread(Embedder)
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     logger.info("Waiting for materials")
@@ -27,7 +30,7 @@ async def run_worker() -> None:
     while True:
         try:
             async with session_factory() as db:
-                found_work = await process_next_material(db, storage)
+                found_work = await process_next_material(db, storage, embedder.embed)
         # The database or storage is briefly unavailable. The material stays queued.
         except (SQLAlchemyError, BotoCoreError, ClientError, OSError):
             logger.exception("Could not process materials, will try again")

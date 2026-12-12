@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from uuid import UUID
 
 from sqlalchemy import select
@@ -26,8 +26,10 @@ async def list_materials(db: AsyncSession, course_id: UUID) -> Sequence[Material
     return materials.all()
 
 
-async def process_next_material(db: AsyncSession, storage: Storage) -> bool:
-    """Extract one waiting material. Returns False when none are waiting."""
+async def process_next_material(
+    db: AsyncSession, storage: Storage, embed: Callable[[str], list[float]]
+) -> bool:
+    """Extract and embed one waiting material. Returns False when none are waiting."""
     # The row stays locked until the commit. If the worker dies, the lock goes with
     # it and the material is picked up again.
     material = await db.scalar(
@@ -48,25 +50,34 @@ async def process_next_material(db: AsyncSession, storage: Storage) -> bool:
         logger.exception("Could not extract material %s", material.id)
         mark_failed(material, UNREADABLE)
     else:
-        save_chunks(db, material, sections)
+        chunks = await asyncio.to_thread(build_chunks, material.id, sections, embed)
+        if chunks:
+            db.add_all(chunks)
+            material.status = MaterialStatus.READY
+        else:
+            mark_failed(material, NO_TEXT)
     await db.commit()
     return True
 
 
-def save_chunks(db: AsyncSession, material: Material, sections: list[Section]) -> None:
-    if not sections:
-        mark_failed(material, NO_TEXT)
-        return
+def build_chunks(
+    material_id: UUID, sections: list[Section], embed: Callable[[str], list[float]]
+) -> list[Chunk]:
     passages = [
         (section.page, text)
         for section in sections
         for text in split_text(section.text)
     ]
-    db.add_all(
-        Chunk(material_id=material.id, position=position, page=page, text=text)
+    return [
+        Chunk(
+            material_id=material_id,
+            position=position,
+            page=page,
+            text=text,
+            embedding=embed(text),
+        )
         for position, (page, text) in enumerate(passages)
-    )
-    material.status = MaterialStatus.READY
+    ]
 
 
 def mark_failed(material: Material, error: str) -> None:

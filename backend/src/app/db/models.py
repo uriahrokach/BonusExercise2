@@ -2,10 +2,14 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, Enum, ForeignKey, Index, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+# The size BGE-M3 produces. Another model may need a new column and re-indexing.
+EMBEDDING_DIMENSIONS = 1024
 
 
 def text_enum(enum_class: type[StrEnum], name: str) -> Enum:
@@ -161,3 +165,4 @@ class Chunk(Base):
     # The PDF page or slide number. Word and text files have no fixed pages.
     page: Mapped[int | None]
     text: Mapped[str]
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
