@@ -1,6 +1,6 @@
 import random
 from abc import abstractmethod
-from typing import Annotated
+from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -41,6 +41,18 @@ class ExerciseDraft(BaseModel):
 
     @abstractmethod
     def build(self) -> BuiltExercise: ...
+
+
+class ExerciseResponse(BaseModel):
+    """What a learner answers."""
+
+    @classmethod
+    @abstractmethod
+    def from_answer(cls, answer: dict) -> Self:
+        """The right response, according to the stored answer key."""
+
+    def is_correct(self, answer: dict) -> bool:
+        return self == self.from_answer(answer)
 
 
 def shuffle(items: list[str]) -> list[str]:

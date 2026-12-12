@@ -1,10 +1,11 @@
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from app.exercises.base import (
     BuiltExercise,
     ExerciseDraft,
+    ExerciseResponse,
     Text,
     check_distinct,
     shuffle,
@@ -31,3 +32,19 @@ class MultipleChoice(ExerciseDraft):
             payload={"question": self.question, "options": options},
             answer={"correct": correct},
         )
+
+
+class MultipleChoicePayload(BaseModel):
+    type: Literal["multiple_choice"]
+    question: str
+    options: list[str]
+
+
+class MultipleChoiceResponse(ExerciseResponse):
+    type: Literal["multiple_choice"] = "multiple_choice"
+    # Positions of the chosen options. The order of choosing doesn't matter.
+    chosen: Annotated[list[int], AfterValidator(sorted)]
+
+    @classmethod
+    def from_answer(cls, answer: dict) -> Self:
+        return cls(chosen=answer["correct"])

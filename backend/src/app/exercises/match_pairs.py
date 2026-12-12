@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.exercises.base import (
     BuiltExercise,
     ExerciseDraft,
+    ExerciseResponse,
     Text,
     check_distinct,
     shuffle,
@@ -40,3 +41,20 @@ class MatchPairs(ExerciseDraft):
             # For each item on the left, the position of its partner.
             answer={"matches": [right.index(pair.right) for pair in self.pairs]},
         )
+
+
+class MatchPairsPayload(BaseModel):
+    type: Literal["match_pairs"]
+    instruction: str
+    left: list[str]
+    right: list[str]
+
+
+class MatchPairsResponse(ExerciseResponse):
+    type: Literal["match_pairs"] = "match_pairs"
+    # For each item on the left, the position of its partner.
+    matches: list[int]
+
+    @classmethod
+    def from_answer(cls, answer: dict) -> Self:
+        return cls(**answer)

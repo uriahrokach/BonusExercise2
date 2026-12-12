@@ -1,10 +1,11 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.exercises.base import (
     BuiltExercise,
     ExerciseDraft,
+    ExerciseResponse,
     Text,
     check_distinct,
     shuffle,
@@ -35,3 +36,19 @@ class OrderSteps(ExerciseDraft):
             payload={"instruction": self.instruction, "steps": shuffled},
             answer={"order": [shuffled.index(step) for step in self.steps]},
         )
+
+
+class OrderStepsPayload(BaseModel):
+    type: Literal["order_steps"]
+    instruction: str
+    steps: list[str]
+
+
+class OrderStepsResponse(ExerciseResponse):
+    type: Literal["order_steps"] = "order_steps"
+    # Positions of the steps as shown, in the order the learner put them.
+    order: list[int]
+
+    @classmethod
+    def from_answer(cls, answer: dict) -> Self:
+        return cls(**answer)

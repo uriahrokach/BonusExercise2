@@ -219,6 +219,46 @@ class Exercise(Base):
     problem: Mapped[str | None]
 
 
+class LessonRun(Base):
+    """One time a user plays a lesson."""
+
+    __tablename__ = "lesson_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    lesson_id: Mapped[UUID] = mapped_column(
+        ForeignKey("lessons.id", ondelete="CASCADE"), index=True
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    xp: Mapped[int] = mapped_column(default=0)
+
+    lesson: Mapped[Lesson] = relationship()
+
+
+class Attempt(Base):
+    """One answer to one exercise. Rows are only ever added."""
+
+    __tablename__ = "attempts"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("lesson_runs.id", ondelete="CASCADE"), index=True
+    )
+    exercise_id: Mapped[UUID] = mapped_column(
+        ForeignKey("exercises.id", ondelete="CASCADE"), index=True
+    )
+    response: Mapped[dict] = mapped_column(JSONB)
+    is_correct: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class AgentRun(Base):
     """One finished piece of AI work and its price."""
 

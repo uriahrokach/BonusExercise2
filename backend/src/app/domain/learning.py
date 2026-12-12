@@ -1,0 +1,173 @@
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import contains_eager
+
+from app.db.models import (
+    Attempt,
+    Chunk,
+    Exercise,
+    Lesson,
+    LessonRun,
+    Material,
+    Phase,
+    PhaseStatus,
+    Unit,
+    User,
+)
+
+FIRST_TRY_XP = 10
+LATER_TRY_XP = 5
+PERFECT_LESSON_XP = 20
+
+
+@dataclass
+class Stats:
+    xp: int
+    # Days in a row with a finished lesson.
+    streak: int
+
+
+async def list_published_lessons(db: AsyncSession, course_id: UUID) -> Sequence[Lesson]:
+    """The course's lessons in the order they are learned."""
+    lessons = await db.scalars(
+        select(Lesson)
+        .join(Lesson.unit)
+        .join(Unit.phase)
+        .where(Phase.course_id == course_id, Phase.status == PhaseStatus.PUBLISHED)
+        .options(contains_eager(Lesson.unit).contains_eager(Unit.phase))
+        .order_by(Phase.number, Unit.position, Lesson.position)
+    )
+    return lessons.all()
+
+
+async def find_finished_lesson_ids(db: AsyncSession, user_id: UUID) -> set[UUID]:
+    ids = await db.scalars(
+        select(LessonRun.lesson_id).where(
+            LessonRun.user_id == user_id, LessonRun.finished_at.is_not(None)
+        )
+    )
+    return set(ids)
+
+
+def find_next_lesson(
+    lessons: Sequence[Lesson], finished_ids: Collection[UUID]
+) -> Lesson | None:
+    """The first unfinished lesson. The ones after it are locked."""
+    return next((item for item in lessons if item.id not in finished_ids), None)
+
+
+async def count_exercises(
+    db: AsyncSession, lesson_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    rows = await db.execute(
+        select(Exercise.lesson_id, func.count())
+        .where(Exercise.lesson_id.in_(lesson_ids), Exercise.problem.is_(None))
+        .group_by(Exercise.lesson_id)
+    )
+    return {lesson_id: count for lesson_id, count in rows}
+
+
+async def find_published_lesson(db: AsyncSession, lesson_id: UUID) -> Lesson | None:
+    return await db.scalar(
+        select(Lesson)
+        .join(Lesson.unit)
+        .join(Unit.phase)
+        .where(Lesson.id == lesson_id, Phase.status == PhaseStatus.PUBLISHED)
+        .options(contains_eager(Lesson.unit).contains_eager(Unit.phase))
+    )
+
+
+async def list_exercises(db: AsyncSession, lesson_id: UUID) -> Sequence[Exercise]:
+    """The exercises learners get, which are those that passed their checks."""
+    exercises = await db.scalars(
+        select(Exercise)
+        .where(Exercise.lesson_id == lesson_id, Exercise.problem.is_(None))
+        .order_by(Exercise.position)
+    )
+    return exercises.all()
+
+
+async def list_sources(
+    db: AsyncSession, chunk_ids: Collection[UUID]
+) -> list[tuple[Chunk, Material]]:
+    rows = await db.execute(
+        select(Chunk, Material)
+        .join(Material, Chunk.material_id == Material.id)
+        .where(Chunk.id.in_(chunk_ids))
+        .order_by(Material.week, Chunk.position)
+    )
+    return [(chunk, material) for chunk, material in rows]
+
+
+async def list_first_attempts(db: AsyncSession, run_id: UUID) -> Sequence[Attempt]:
+    attempts = await db.scalars(
+        select(Attempt)
+        .where(Attempt.run_id == run_id)
+        .ext(distinct_on(Attempt.exercise_id))
+        .order_by(Attempt.exercise_id, Attempt.created_at)
+    )
+    return attempts.all()
+
+
+async def has_unsolved_exercises(db: AsyncSession, run: LessonRun) -> bool:
+    solved_ids = select(Attempt.exercise_id).where(
+        Attempt.run_id == run.id, Attempt.is_correct
+    )
+    unsolved = await db.scalar(
+        select(Exercise.id)
+        .where(
+            Exercise.lesson_id == run.lesson_id,
+            Exercise.problem.is_(None),
+            Exercise.id.not_in(solved_ids),
+        )
+        .limit(1)
+    )
+    return unsolved is not None
+
+
+async def finish_run(db: AsyncSession, run: LessonRun) -> None:
+    # One at a time per user, so a lesson can't earn its XP twice.
+    await db.execute(select(User.id).where(User.id == run.user_id).with_for_update())
+    await db.refresh(run)
+    if run.finished_at:
+        return
+    if run.lesson_id not in await find_finished_lesson_ids(db, run.user_id):
+        firsts = await list_first_attempts(db, run.id)
+        run.xp = count_xp([attempt.is_correct for attempt in firsts])
+    run.finished_at = datetime.now(UTC)
+
+
+def count_xp(first_tries: list[bool]) -> int:
+    xp = sum(FIRST_TRY_XP if correct else LATER_TRY_XP for correct in first_tries)
+    return xp + PERFECT_LESSON_XP if all(first_tries) else xp
+
+
+async def get_stats(db: AsyncSession, user: User) -> Stats:
+    rows = await db.execute(
+        select(LessonRun.finished_at, LessonRun.xp).where(LessonRun.user_id == user.id)
+    )
+    zone = ZoneInfo(user.timezone)
+    xp = 0
+    days = set()
+    for finished_at, run_xp in rows:
+        xp += run_xp
+        if finished_at:
+            days.add(finished_at.astimezone(zone).date())
+    return Stats(xp=xp, streak=count_streak(days, datetime.now(zone).date()))
+
+
+def count_streak(days: Collection[date], today: date) -> int:
+    """Days in a row, up to today or, before today's lesson, up to yesterday."""
+    day = today if today in days else today - timedelta(days=1)
+    streak = 0
+    while day in days:
+        streak += 1
+        day -= timedelta(days=1)
+    return streak

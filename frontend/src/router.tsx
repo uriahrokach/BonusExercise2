@@ -17,6 +17,8 @@ import { CoursePage } from "./features/courses/CoursePage";
 import { CoursesPage } from "./features/courses/CoursesPage";
 import { JoinPage } from "./features/courses/JoinPage";
 import { coursesQuery } from "./features/courses/queries";
+import { LearnPage } from "./features/learning/LearnPage";
+import { LessonPage } from "./features/learning/LessonPage";
 import { PhasePage } from "./features/phases/PhasePage";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -81,6 +83,16 @@ const courseRoute = createRoute({
   component: AppShell,
 });
 
+const lessonRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/courses/$courseId/lessons/$lessonId",
+  loader: ({ context }) => context.queryClient.ensureQueryData(coursesQuery),
+  component: () => {
+    const params = lessonRoute.useParams();
+    return <LessonPage key={params.lessonId} {...params} />;
+  },
+});
+
 const phaseRoute = createRoute({
   getParentRoute: () => courseRoute,
   path: "/phases/$phaseId",
@@ -93,11 +105,12 @@ const routeTree = rootRoute.addChildren([
     homeRoute,
     coursesRoute,
     joinRoute,
+    lessonRoute,
     courseRoute.addChildren([
       createRoute({
         getParentRoute: () => courseRoute,
         path: "/",
-        component: () => <PlaceholderPage title="Learn" />,
+        component: () => <LearnPage {...courseRoute.useParams()} />,
       }),
       createRoute({
         getParentRoute: () => courseRoute,

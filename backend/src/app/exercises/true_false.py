@@ -1,10 +1,11 @@
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from app.exercises.base import (
     BuiltExercise,
     ExerciseDraft,
+    ExerciseResponse,
     Text,
     check_distinct,
     shuffle,
@@ -34,3 +35,19 @@ class TrueFalse(ExerciseDraft):
                 "reason": reasons.index(self.correct_reason),
             },
         )
+
+
+class TrueFalsePayload(BaseModel):
+    type: Literal["true_false"]
+    statement: str
+    reasons: list[str]
+
+
+class TrueFalseResponse(ExerciseResponse):
+    type: Literal["true_false"] = "true_false"
+    is_true: bool
+    reason: int
+
+    @classmethod
+    def from_answer(cls, answer: dict) -> Self:
+        return cls(**answer)

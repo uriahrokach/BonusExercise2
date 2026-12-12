@@ -89,6 +89,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/timezone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Timezone */
+        put: operations["set_timezone_api_v1_me_timezone_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Stats */
+        get: operations["get_stats_api_v1_me_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses": {
         parameters: {
             query?: never;
@@ -336,10 +370,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Path */
+        get: operations["get_path_api_v1_courses__course_id__path_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Run */
+        post: operations["start_run_api_v1_lessons__lesson_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Answer */
+        post: operations["submit_answer_api_v1_runs__run_id__answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish Run */
+        post: operations["finish_run_api_v1_runs__run_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnswerInput */
+        AnswerInput: {
+            /**
+             * Exercise Id
+             * Format: uuid
+             */
+            exercise_id: string;
+            /** Response */
+            response: components["schemas"]["MultipleChoiceResponse"] | components["schemas"]["TrueFalseResponse"] | components["schemas"]["MatchPairsResponse"] | components["schemas"]["FillBlankResponse"] | components["schemas"]["OrderStepsResponse"];
+        };
+        /** AnswerResult */
+        AnswerResult: {
+            /** Is Correct */
+            is_correct: boolean;
+            /** Correct Response */
+            correct_response: components["schemas"]["MultipleChoiceResponse"] | components["schemas"]["TrueFalseResponse"] | components["schemas"]["MatchPairsResponse"] | components["schemas"]["FillBlankResponse"] | components["schemas"]["OrderStepsResponse"];
+            /** Explanation */
+            explanation: string;
+            /** Sources */
+            sources: components["schemas"]["Source"][];
+        };
         /** CourseInput */
         CourseInput: {
             /** Title */
@@ -372,6 +495,26 @@ export interface components {
             /** Instructions */
             instructions: string;
             role: components["schemas"]["Role"];
+        };
+        /** FillBlankPayload */
+        FillBlankPayload: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fill_blank";
+            /** Text */
+            text: string;
+        };
+        /** FillBlankResponse */
+        FillBlankResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fill_blank";
+            /** Text */
+            text: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -417,6 +560,30 @@ export interface components {
          * @enum {string}
          */
         LessonStatus: "waiting" | "ready" | "failed";
+        /** MatchPairsPayload */
+        MatchPairsPayload: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "match_pairs";
+            /** Instruction */
+            instruction: string;
+            /** Left */
+            left: string[];
+            /** Right */
+            right: string[];
+        };
+        /** MatchPairsResponse */
+        MatchPairsResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "match_pairs";
+            /** Matches */
+            matches: number[];
+        };
         /** MaterialInput */
         MaterialInput: {
             /** Filename */
@@ -484,6 +651,81 @@ export interface components {
             display_name: string;
             role: components["schemas"]["Role"];
         };
+        /** MultipleChoicePayload */
+        MultipleChoicePayload: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "multiple_choice";
+            /** Question */
+            question: string;
+            /** Options */
+            options: string[];
+        };
+        /** MultipleChoiceResponse */
+        MultipleChoiceResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "multiple_choice";
+            /** Chosen */
+            chosen: number[];
+        };
+        /** OrderStepsPayload */
+        OrderStepsPayload: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "order_steps";
+            /** Instruction */
+            instruction: string;
+            /** Steps */
+            steps: string[];
+        };
+        /** OrderStepsResponse */
+        OrderStepsResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "order_steps";
+            /** Order */
+            order: number[];
+        };
+        /** PathLesson */
+        PathLesson: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Goal */
+            goal: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "done" | "open" | "locked";
+            /** Exercises */
+            exercises: number;
+        };
+        /** PathUnit */
+        PathUnit: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Phase Number */
+            phase_number: number;
+            /** Lessons */
+            lessons: components["schemas"]["PathLesson"][];
+        };
         /** PhaseOutput */
         PhaseOutput: {
             /**
@@ -528,6 +770,84 @@ export interface components {
              * @enum {string}
              */
             role: "editor" | "learner";
+        };
+        /** RunExercise */
+        RunExercise: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Content */
+            content: components["schemas"]["MultipleChoicePayload"] | components["schemas"]["TrueFalsePayload"] | components["schemas"]["MatchPairsPayload"] | components["schemas"]["FillBlankPayload"] | components["schemas"]["OrderStepsPayload"];
+        };
+        /** RunOutput */
+        RunOutput: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Goal */
+            goal: string;
+            /** Concept Card */
+            concept_card: string;
+            /** Exercises */
+            exercises: components["schemas"]["RunExercise"][];
+        };
+        /** RunResult */
+        RunResult: {
+            /** Xp */
+            xp: number;
+            /** Right First Time */
+            right_first_time: number;
+            /** Exercises */
+            exercises: number;
+        };
+        /** Source */
+        Source: {
+            /** Filename */
+            filename: string;
+            /** Page */
+            page: number | null;
+            /** Text */
+            text: string;
+        };
+        /** Stats */
+        Stats: {
+            /** Xp */
+            xp: number;
+            /** Streak */
+            streak: number;
+        };
+        /** TimezoneInput */
+        TimezoneInput: {
+            /** Timezone */
+            timezone: string;
+        };
+        /** TrueFalsePayload */
+        TrueFalsePayload: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "true_false";
+            /** Statement */
+            statement: string;
+            /** Reasons */
+            reasons: string[];
+        };
+        /** TrueFalseResponse */
+        TrueFalseResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "true_false";
+            /** Is True */
+            is_true: boolean;
+            /** Reason */
+            reason: number;
         };
         /** UnitOutput */
         UnitOutput: {
@@ -696,6 +1016,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    set_timezone_api_v1_me_timezone_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimezoneInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stats_api_v1_me_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stats"];
+                };
             };
         };
     };
@@ -1300,6 +1673,134 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_path_api_v1_courses__course_id__path_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathUnit"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_run_api_v1_lessons__lesson_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOutput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_answer_api_v1_runs__run_id__answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_run_api_v1_runs__run_id__finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResult"];
+                };
             };
             /** @description Validation Error */
             422: {

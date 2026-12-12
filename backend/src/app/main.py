@@ -4,7 +4,17 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.api import auth, courses, health, invites, materials, me, members, phases
+from app.api import (
+    auth,
+    courses,
+    health,
+    invites,
+    learning,
+    materials,
+    me,
+    members,
+    phases,
+)
 from app.config import Settings
 from app.storage import Storage
 
@@ -26,7 +36,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.storage = Storage(settings)
-    for area in (health, auth, me, courses, members, invites, materials, phases):
+    for area in (
+        health,
+        auth,
+        me,
+        courses,
+        members,
+        invites,
+        materials,
+        phases,
+        learning,
+    ):
         app.include_router(area.router, prefix="/api/v1")
     return app
 
