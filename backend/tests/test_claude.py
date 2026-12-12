@@ -1,0 +1,128 @@
+"""The AI steps, with scripted answers in place of the real model."""
+
+import asyncio
+from uuid import uuid4
+
+from pydantic import BaseModel
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+from app.agent.claude import (
+    LessonDraft,
+    LessonIdea,
+    OutlineIdea,
+    Problem,
+    Replacement,
+    Replacements,
+    Review,
+    UnitIdea,
+    build_lesson_step,
+    build_outline_step,
+)
+from app.agent.lesson import LessonRequest, WrittenLesson
+from app.agent.outline import OutlineRequest, Passage, SourceMaterial
+from app.db.models import MaterialKind
+from fake_agent import EXERCISES
+
+PASSAGES = [Passage(chunk_id=uuid4(), page=n, text=f"text {n}") for n in (1, 2)]
+DRAFT = LessonDraft(concept_card="Card", exercises=(EXERCISES * 2)[:8])
+
+
+def script(*answers: BaseModel) -> tuple[FunctionModel, list[str]]:
+    """A model that gives these answers in turn, and the prompts it receives."""
+    remaining = list(answers)
+    prompts: list[str] = []
+
+    def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompts.append(str(messages[-1]))
+        return ModelResponse(parts=[TextPart(remaining.pop(0).model_dump_json())])
+
+    return FunctionModel(answer), prompts
+
+
+def write(*answers: BaseModel) -> tuple[WrittenLesson, list[str]]:
+    model, prompts = script(*answers)
+    request = LessonRequest(
+        course_title="הסתברות",
+        language="he",
+        note="More proofs",
+        unit_title="Week 1",
+        goal="Count orders",
+        passages=PASSAGES,
+    )
+    return asyncio.run(build_lesson_step(model)(request)).output, prompts
+
+
+def test_lesson_without_problems_is_kept_as_written() -> None:
+    lesson, prompts = write(DRAFT, Review(problems=[]))
+
+    assert [exercise.draft for exercise in lesson.exercises] == DRAFT.exercises
+    assert all(exercise.problem is None for exercise in lesson.exercises)
+    assert lesson.exercises[0].source_chunk_ids == [PASSAGES[0].chunk_id]
+    for text in ("הסתברות", "Hebrew", "More proofs", "Count orders", "text 2"):
+        assert text in prompts[0]
+
+
+def test_only_exercises_with_problems_are_rewritten_and_checked_again() -> None:
+    fixed = EXERCISES[0].model_copy(update={"question": "Fixed?"})
+    lesson, prompts = write(
+        DRAFT,
+        Review(problems=[Problem(number=2, problem="Two right answers")]),
+        Replacements(replacements=[Replacement(number=2, exercise=fixed)]),
+        Review(problems=[]),
+    )
+
+    assert lesson.exercises[1].draft == fixed
+    assert lesson.exercises[1].problem is None
+    assert "Exercise 2: Two right answers" in prompts[2]
+    assert "Exercise 2:" in prompts[3]
+    assert "Exercise 1:" not in prompts[3]
+
+
+def test_exercise_is_held_back_after_two_failed_rewrites() -> None:
+    bad = Review(problems=[Problem(number=3, problem="Wrong")])
+    again = Replacements(replacements=[Replacement(number=3, exercise=EXERCISES[0])])
+    lesson, prompts = write(DRAFT, bad, again, bad, again, bad)
+
+    assert len(prompts) == 6
+    assert [item.problem for item in lesson.exercises].count("Wrong") == 1
+    assert lesson.exercises[2].problem == "Wrong"
+
+
+def test_exercise_citing_a_missing_passage_is_rewritten() -> None:
+    uncited = EXERCISES[0].model_copy(update={"sources": [9]})
+    draft = DRAFT.model_copy(update={"exercises": [uncited, *DRAFT.exercises[1:]]})
+    lesson, _ = write(
+        draft,
+        Review(problems=[]),
+        Replacements(replacements=[Replacement(number=1, exercise=EXERCISES[0])]),
+        Review(problems=[]),
+    )
+
+    assert lesson.exercises[0].source_chunk_ids == [PASSAGES[0].chunk_id]
+
+
+def test_outline_with_unknown_passages_is_sent_back() -> None:
+    def idea(passage: int) -> OutlineIdea:
+        lesson = LessonIdea(goal="Goal", concept_tags=["tag"], passages=[passage])
+        return OutlineIdea(units=[UnitIdea(title="Unit", lessons=[lesson])])
+
+    model, prompts = script(idea(3), idea(2))
+    request = OutlineRequest(
+        course_title="Course",
+        language="en",
+        note="",
+        materials=[
+            SourceMaterial(
+                filename=f"{passage.page}.pdf",
+                kind=MaterialKind.LECTURE,
+                week=1,
+                passages=[passage],
+            )
+            for passage in PASSAGES
+        ],
+    )
+    outline = asyncio.run(build_outline_step(model)(request)).output
+
+    assert outline.units[0].lessons[0].source_chunk_ids == [PASSAGES[1].chunk_id]
+    assert "no passages numbered [3]" in prompts[1]

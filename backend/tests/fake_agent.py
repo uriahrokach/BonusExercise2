@@ -1,0 +1,86 @@
+"""Stands in for the AI, which costs money and answers differently every time."""
+
+from decimal import Decimal
+
+from app.agent.lesson import LessonRequest, WrittenExercise, WrittenLesson
+from app.agent.outline import LessonPlan, Outline, OutlineRequest, UnitPlan
+from app.agent.result import AgentResult
+from app.exercises import AnyExercise
+from app.exercises.fill_blank import FillBlank
+from app.exercises.match_pairs import MatchPairs, Pair
+from app.exercises.multiple_choice import MultipleChoice
+from app.exercises.order_steps import OrderSteps
+from app.exercises.true_false import TrueFalse
+
+WHY = "כי $n! = n (n-1)!$"
+EXERCISES: list[AnyExercise] = [
+    MultipleChoice(
+        type="multiple_choice",
+        question="5!?",
+        correct_options=["120"],
+        wrong_options=["60", "25"],
+        explanation=WHY,
+        sources=[1],
+    ),
+    TrueFalse(
+        type="true_false",
+        statement="0! = 1",
+        is_true=True,
+        correct_reason="One empty order",
+        wrong_reasons=["By mistake", "It is 0"],
+        explanation=WHY,
+        sources=[1],
+    ),
+    MatchPairs(
+        type="match_pairs",
+        instruction="Match",
+        pairs=[Pair(left=f"{n}!", right=str(n * 2)) for n in range(1, 5)],
+        explanation=WHY,
+        sources=[1],
+    ),
+    FillBlank(
+        type="fill_blank",
+        text="3! = ___",
+        accepted_answers=["6", "six"],
+        explanation=WHY,
+        sources=[1],
+    ),
+    OrderSteps(
+        type="order_steps",
+        instruction="Order",
+        steps=["a", "b", "c"],
+        explanation=WHY,
+        sources=[1],
+    ),
+]
+
+
+async def propose_outline(request: OutlineRequest) -> AgentResult[Outline]:
+    """One unit per file, with one lesson per passage."""
+    units = [
+        UnitPlan(
+            title=material.filename,
+            lessons=[
+                LessonPlan(
+                    goal=f"Page {passage.page}",
+                    concept_tags=["tag"],
+                    source_chunk_ids=[passage.chunk_id],
+                )
+                for passage in material.passages
+            ],
+        )
+        for material in request.materials
+    ]
+    return AgentResult(Outline(units=units), "fake", 1, Decimal("0.10"))
+
+
+async def write_lesson(request: LessonRequest) -> AgentResult[WrittenLesson]:
+    """One exercise of every type, and one more that failed its checks."""
+    ids = [passage.chunk_id for passage in request.passages]
+    exercises = [
+        WrittenExercise(draft=draft, source_chunk_ids=ids, problem=None)
+        for draft in EXERCISES
+    ]
+    exercises.append(exercises[0].model_copy(update={"problem": "Unclear"}))
+    lesson = WrittenLesson(concept_card="$n!$", exercises=exercises)
+    return AgentResult(lesson, "fake", 1, Decimal("0.20"))

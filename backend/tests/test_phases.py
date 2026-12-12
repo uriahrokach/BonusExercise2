@@ -43,16 +43,16 @@ def test_new_material_becomes_an_outline(
     assert (phase["number"], phase["status"]) == (1, "review")
     assert phase["note"] == "Focus on proofs"
     [unit] = phase["outline"]["units"]
-    assert unit["title"] == "שבוע 4"
-    [lesson] = unit["lessons"]
-    assert lesson["goal"] == "week4, חלק 1"
-    assert len(lesson["source_chunk_ids"]) == 2
+    assert unit["title"] == "week4.pdf"
+    assert [lesson["goal"] for lesson in unit["lessons"]] == ["Page 1", "Page 2"]
+    assert phase["progress"]["cost_usd"] == 0.1
 
 
 def test_only_new_readable_files_go_into_a_phase(
     client: TestClient, course: str, settings: Settings, storage: Storage, phase: str
 ) -> None:
     client.post(f"{phase}/approve")
+    run_worker(settings, storage)
     start_upload(client, course, "unfinished.txt", 5)
     upload(client, course, "broken.pdf", b"not a pdf")
     run_worker(settings, storage)
@@ -88,9 +88,10 @@ def test_outline_can_be_edited_until_it_is_approved(
     assert after["outline"] == outline
     assert after["note"] == "More exercises"
 
-    assert client.post(f"{phase}/approve").json()["status"] == "approved"
+    assert client.post(f"{phase}/approve").json()["status"] == "building"
     assert client.put(f"{phase}/outline", json=edit).status_code == 409
     assert client.post(f"{phase}/approve").status_code == 409
+    assert client.delete(phase).status_code == 409
 
 
 def test_invalid_outlines_are_rejected(

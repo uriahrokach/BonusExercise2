@@ -3,10 +3,11 @@ from pathlib import Path
 
 import docx
 import pptx
+import pytest
 from pptx.util import Inches
 
 from app.domain.chunking import split_text
-from app.domain.extraction import Section, extract_sections
+from app.domain.extraction import Section, extract_sections, restore_reading_order
 
 FILES = Path(__file__).parent / "files"
 
@@ -22,6 +23,21 @@ def test_hebrew_pdf_keeps_reading_order_formulas_and_pages() -> None:
     assert "det(A − λI) = 0" in first.text
     assert second.page == 2
     assert second.text.startswith("לכסון\n")
+
+
+@pytest.mark.parametrize(
+    ("visual", "expected"),
+    [
+        ("ונמל .5! = 120 .1", "1. 5! = 120. למנו"),
+        ("תוביסמ (n − k)! ב", "ב (n − k)! מסיבות"),
+        ("עטקב [0, 2π)", "[0, 2π) בקטע"),
+        ("תארקנ n choose k", "n choose k נקראת"),
+        ("(n הציקס)", "(סקיצה n)"),
+    ],
+)
+def test_formulas_inside_hebrew_lines_stay_intact(visual: str, expected: str) -> None:
+    """PDFs give a line's characters from left to right, as they look on the page."""
+    assert restore_reading_order(visual) == expected
 
 
 def test_pptx_has_a_section_per_slide_with_tables_groups_and_notes() -> None:

@@ -15,7 +15,7 @@ A Duolingo-style app: users upload course material, an AI pipeline turns each we
 - **Jobs:** Postgres-backed queue (no Redis in v1)
 - **Frontend:** React + Vite + TypeScript, TanStack Router + TanStack Query, Tailwind, KaTeX + MathLive for math
 - **API client:** generated from FastAPI's OpenAPI with openapi-typescript, never hand-written
-- **AI agent framework:** NOT CHOSEN YET. Keep all agent code behind the interfaces in `backend/src/app/agent/` (typed Pydantic inputs and outputs per pipeline step) so the framework can be plugged in later. Do not add an agent framework dependency without asking.
+- **AI agent framework:** Pydantic AI, calling Claude. Keep all agent code behind the interfaces in `backend/src/app/agent/` (typed Pydantic inputs and outputs per pipeline step); only `claude.py` there may use the framework's agents.
 
 ## Commands
 

@@ -15,6 +15,13 @@ from pptx.shapes.group import GroupShape
 HEBREW = re.compile(r"[֐-׿]")
 # What pdfminer writes for symbols whose font does not say which character they are.
 UNKNOWN_SYMBOL = re.compile(r"\(cid:\d+\)")
+# Left-to-right text such as "5! = 120", "det(A − λI)", "(0, 2π]" or "n choose k".
+TERM = r"[\[(]*[0-9A-Za-zͰ-Ͽ]+(?:\.\d+)?[\])]*!*"
+JOINER = r"(?:\s*[=+−\-·*/×<>≤≥≠∈]\s*|,\s*|\s+(?=[A-Za-z])|(?=[\[(])|(?<=[\])!]))"
+FORMULA = re.compile(rf"{TERM}(?:{JOINER}{TERM})*")
+# Letters that never appear in course material (Samaritan), one per formula in a line.
+# They are right-to-left, so reordering moves a formula exactly like a Hebrew word.
+PLACEHOLDERS = [chr(code) for code in range(0x800, 0x816)]
 MARKDOWN_HEADING = re.compile(r"#{1,6} ")
 CODE_FENCE = "```"
 
@@ -51,7 +58,25 @@ def restore_reading_order(line: str) -> str:
     # PDFs store characters as they look on the page, so Hebrew arrives reversed.
     if not HEBREW.search(line):
         return line
-    return str(get_display(line, base_dir="R"))
+    formulas: dict[str, str] = {}
+
+    def hide_formula(match: re.Match[str]) -> str:
+        formula = match.group()
+        # Without both brackets, they belong to the Hebrew around the formula.
+        is_balanced = len(re.findall(r"[\[(]", formula)) == len(
+            re.findall(r"[\])]", formula)
+        )
+        if formula.isalnum() or not is_balanced or len(formulas) == len(PLACEHOLDERS):
+            return formula
+        placeholder = PLACEHOLDERS[len(formulas)]
+        formulas[placeholder] = formula
+        return placeholder
+
+    # Formulas already read left to right, so they must move without changing.
+    ordered = str(get_display(FORMULA.sub(hide_formula, line), base_dir="R"))
+    for placeholder, formula in formulas.items():
+        ordered = ordered.replace(placeholder, formula)
+    return ordered
 
 
 def extract_pptx(content: bytes) -> Iterator[Section]:

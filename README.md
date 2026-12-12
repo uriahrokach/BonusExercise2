@@ -26,6 +26,8 @@ cd backend
 uv run python -m app.workers.main
 ```
 
+Writing outlines and lessons uses Claude, which costs money per use. Put a key from the [Claude Console](https://platform.claude.com/settings/keys) in `backend/.env` as `ANTHROPIC_API_KEY`, then restart the worker. Everything else works without it.
+
 Signing in needs a Google OAuth client. Copy `backend/.env.example` to `backend/.env` and fill it in.
 The client must allow this redirect URI:
 `http://localhost:5173/api/v1/auth/oauth/google/callback`

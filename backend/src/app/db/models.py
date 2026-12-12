@@ -1,9 +1,21 @@
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, UniqueConstraint, func, text
+from sqlalchemy import (
+    ARRAY,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -113,13 +125,16 @@ class Invite(Base):
 class PhaseStatus(StrEnum):
     DRAFTING = "drafting"
     REVIEW = "review"
-    APPROVED = "approved"
+    BUILDING = "building"
+    PUBLISHED = "published"
+    FAILED = "failed"
 
 
 class Phase(Base):
     """A batch of lessons built from one round of uploads.
 
-    Rows with the drafting status are the worker's queue.
+    Rows with the drafting status are the worker's queue. Once published, a phase and
+    its lessons never change.
     """
 
     __tablename__ = "phases"
@@ -137,6 +152,90 @@ class Phase(Base):
     note: Mapped[str]
     # An app.agent.outline.Outline. The owner edits it as a whole until approval.
     outline: Mapped[dict | None] = mapped_column(JSONB)
+    # Why the AI's work failed, worded for the owner.
+    error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Unit(Base):
+    """One topic, usually a course week."""
+
+    __tablename__ = "units"
+    __table_args__ = (UniqueConstraint("phase_id", "position"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    phase_id: Mapped[UUID] = mapped_column(ForeignKey("phases.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    title: Mapped[str]
+
+    phase: Mapped[Phase] = relationship()
+
+
+class LessonStatus(StrEnum):
+    WAITING = "waiting"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class Lesson(Base):
+    """A few minutes of exercises. Waiting rows are the worker's queue."""
+
+    __tablename__ = "lessons"
+    __table_args__ = (UniqueConstraint("unit_id", "position"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    unit_id: Mapped[UUID] = mapped_column(ForeignKey("units.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    goal: Mapped[str]
+    concept_tags: Mapped[list[str]] = mapped_column(ARRAY(String))
+    source_chunk_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
+    status: Mapped[LessonStatus] = mapped_column(
+        text_enum(LessonStatus, "status"), default=LessonStatus.WAITING
+    )
+    # The idea shown before the exercises. Missing until the lesson is written.
+    concept_card: Mapped[str | None]
+
+    unit: Mapped[Unit] = relationship()
+
+
+class Exercise(Base):
+    __tablename__ = "exercises"
+    __table_args__ = (UniqueConstraint("lesson_id", "position"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    lesson_id: Mapped[UUID] = mapped_column(
+        ForeignKey("lessons.id", ondelete="CASCADE")
+    )
+    position: Mapped[int]
+    type: Mapped[str]
+    payload: Mapped[dict] = mapped_column(JSONB)
+    # Must never reach a learner before they answer, and neither must explanation.
+    answer: Mapped[dict] = mapped_column(JSONB)
+    explanation: Mapped[str]
+    source_chunk_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
+    # Set when the exercise failed its checks. Learners must never get such a one.
+    problem: Mapped[str | None]
+
+
+class AgentRun(Base):
+    """One finished piece of AI work and its price."""
+
+    __tablename__ = "agent_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    course_id: Mapped[UUID] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), index=True
+    )
+    # The cost still counts for the course after its phase is discarded.
+    phase_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("phases.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str]
+    model: Mapped[str]
+    prompt_version: Mapped[int]
+    cost_usd: Mapped[Decimal | None]
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

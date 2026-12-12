@@ -1,0 +1,186 @@
+import logging
+from dataclasses import dataclass
+from uuid import UUID
+
+from pydantic_ai.exceptions import AgentRunError
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import contains_eager
+
+from app.agent.lesson import LessonRequest, WriteLesson, WrittenLesson
+from app.agent.outline import Outline, Passage
+from app.db.models import (
+    AgentRun,
+    Chunk,
+    Course,
+    Exercise,
+    Lesson,
+    LessonStatus,
+    Phase,
+    PhaseStatus,
+    Unit,
+)
+from app.domain.agent_runs import describe_failure, record_run
+
+# With fewer good exercises, a lesson is too short to be worth publishing.
+MIN_EXERCISES = 5
+TOO_FEW_EXERCISES = "Too many exercises in a lesson failed their checks."
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Progress:
+    lessons: int
+    lessons_ready: int
+    exercises_held_back: int
+    cost_usd: float
+
+
+async def start_building(db: AsyncSession, phase: Phase) -> None:
+    """Turn the approved outline into lessons that wait to be written."""
+    outline = Outline.model_validate(phase.outline)
+    for unit_position, unit_plan in enumerate(outline.units):
+        unit = Unit(phase_id=phase.id, position=unit_position, title=unit_plan.title)
+        db.add(unit)
+        await db.flush()
+        db.add_all(
+            Lesson(unit_id=unit.id, position=position, **plan.model_dump())
+            for position, plan in enumerate(unit_plan.lessons)
+        )
+    phase.status = PhaseStatus.BUILDING
+
+
+async def retry_phase(db: AsyncSession, phase: Phase) -> None:
+    """Queue only the work that failed, so finished lessons aren't paid for twice."""
+    phase.error = None
+    unit_ids = select(Unit.id).where(Unit.phase_id == phase.id)
+    retried = await db.execute(
+        update(Lesson)
+        .where(Lesson.unit_id.in_(unit_ids), Lesson.status == LessonStatus.FAILED)
+        .values(status=LessonStatus.WAITING)
+        .returning(Lesson.id)
+    )
+    phase.status = PhaseStatus.BUILDING if retried.all() else PhaseStatus.DRAFTING
+
+
+async def get_progress(db: AsyncSession, phase_id: UUID) -> Progress:
+    statuses = (
+        await db.scalars(
+            select(Lesson.status).join(Unit).where(Unit.phase_id == phase_id)
+        )
+    ).all()
+    held_back = await db.scalar(
+        select(func.count())
+        .select_from(Exercise)
+        .join(Lesson)
+        .join(Unit)
+        .where(Unit.phase_id == phase_id, Exercise.problem.is_not(None))
+    )
+    cost = await db.scalar(
+        select(func.sum(AgentRun.cost_usd)).where(AgentRun.phase_id == phase_id)
+    )
+    return Progress(
+        lessons=len(statuses),
+        lessons_ready=statuses.count(LessonStatus.READY),
+        exercises_held_back=held_back or 0,
+        cost_usd=float(cost or 0),
+    )
+
+
+async def process_next_lesson(db: AsyncSession, write_lesson: WriteLesson) -> bool:
+    """Write one waiting lesson. Returns False when none are waiting."""
+    # Locked until the commit, so a lesson is picked up again if the worker dies.
+    lesson = await db.scalar(
+        select(Lesson)
+        .join(Lesson.unit)
+        .join(Unit.phase)
+        .options(contains_eager(Lesson.unit).contains_eager(Unit.phase))
+        .where(Lesson.status == LessonStatus.WAITING)
+        .order_by(Phase.created_at, Unit.position, Lesson.position)
+        .limit(1)
+        .with_for_update(skip_locked=True, of=Lesson)
+    )
+    if not lesson:
+        return False
+
+    phase = lesson.unit.phase
+    error = None
+    try:
+        result = await write_lesson(await build_request(db, lesson))
+    except AgentRunError as failure:
+        logger.exception("Could not write lesson %s", lesson.id)
+        error = describe_failure(failure)
+    else:
+        record_run(db, phase, "lesson", result)
+        if count_good_exercises(result.output) < MIN_EXERCISES:
+            error = TOO_FEW_EXERCISES
+        else:
+            save_lesson(db, lesson, result.output)
+    if error:
+        lesson.status = LessonStatus.FAILED
+
+    # Locked so that two workers can't both miss that theirs was the last lesson.
+    await db.refresh(phase, with_for_update=True)
+    phase.error = error or phase.error
+    await finish_phase_if_done(db, phase)
+    await db.commit()
+    return True
+
+
+async def build_request(db: AsyncSession, lesson: Lesson) -> LessonRequest:
+    phase = lesson.unit.phase
+    course = await db.get_one(Course, phase.course_id)
+    chunks = await db.scalars(
+        select(Chunk).where(Chunk.id.in_(lesson.source_chunk_ids))
+    )
+    by_id = {chunk.id: chunk for chunk in chunks}
+    return LessonRequest(
+        course_title=course.title,
+        language=course.language,
+        note=phase.note,
+        unit_title=lesson.unit.title,
+        goal=lesson.goal,
+        passages=[
+            Passage(
+                chunk_id=chunk_id, page=by_id[chunk_id].page, text=by_id[chunk_id].text
+            )
+            for chunk_id in lesson.source_chunk_ids
+        ],
+    )
+
+
+def count_good_exercises(lesson: WrittenLesson) -> int:
+    return sum(exercise.problem is None for exercise in lesson.exercises)
+
+
+def save_lesson(db: AsyncSession, lesson: Lesson, written: WrittenLesson) -> None:
+    lesson.concept_card = written.concept_card
+    lesson.status = LessonStatus.READY
+    for position, exercise in enumerate(written.exercises):
+        built = exercise.draft.build()
+        db.add(
+            Exercise(
+                lesson_id=lesson.id,
+                position=position,
+                type=exercise.draft.type,
+                payload=built.payload,
+                answer=built.answer,
+                explanation=exercise.draft.explanation,
+                source_chunk_ids=exercise.source_chunk_ids,
+                problem=exercise.problem,
+            )
+        )
+
+
+async def finish_phase_if_done(db: AsyncSession, phase: Phase) -> None:
+    await db.flush()
+    statuses = (
+        await db.scalars(
+            select(Lesson.status).join(Unit).where(Unit.phase_id == phase.id)
+        )
+    ).all()
+    if LessonStatus.WAITING in statuses:
+        return
+    has_failed = LessonStatus.FAILED in statuses
+    phase.status = PhaseStatus.FAILED if has_failed else PhaseStatus.PUBLISHED

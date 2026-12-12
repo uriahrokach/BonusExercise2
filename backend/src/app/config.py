@@ -18,3 +18,5 @@ class Settings(BaseSettings):
     # Empty by default so tests and the API client generator run without a .env file.
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
+    # Only the worker needs it. Without it, uploads work but lessons can't be written.
+    anthropic_api_key: SecretStr = SecretStr("")

@@ -7,10 +7,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.agent.stub import propose_outline
+import fake_agent
+from app.agent.lesson import WriteLesson
+from app.agent.outline import ProposeOutline
 from app.config import Settings
 from app.db.models import EMBEDDING_DIMENSIONS, Chunk
 from app.domain.google import TOKEN_URL
+from app.domain.lessons import process_next_lesson
 from app.domain.materials import process_next_material
 from app.domain.phases import process_next_phase
 from app.storage import CONTENT_TYPE, Storage
@@ -109,7 +112,12 @@ def fake_embed(text: str) -> list[float]:
     return [float(len(text))] * EMBEDDING_DIMENSIONS
 
 
-def run_worker(settings: Settings, storage: Storage) -> list[Chunk]:
+def run_worker(
+    settings: Settings,
+    storage: Storage,
+    propose_outline: ProposeOutline = fake_agent.propose_outline,
+    write_lesson: WriteLesson = fake_agent.write_lesson,
+) -> list[Chunk]:
     """Process everything that is waiting, then return all stored chunks."""
 
     async def run() -> list[Chunk]:
@@ -118,6 +126,8 @@ def run_worker(settings: Settings, storage: Storage) -> list[Chunk]:
             while await process_next_material(db, storage, fake_embed):
                 pass
             while await process_next_phase(db, propose_outline):
+                pass
+            while await process_next_lesson(db, write_lesson):
                 pass
             chunks = await db.scalars(select(Chunk).order_by(Chunk.position))
             found = list(chunks)

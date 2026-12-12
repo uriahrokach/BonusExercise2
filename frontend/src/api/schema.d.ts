@@ -333,6 +333,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phases/{phase_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Phase */
+        post: operations["retry_phase_api_v1_phases__phase_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/phases/{phase_id}": {
         parameters: {
             query?: never;
@@ -521,12 +538,26 @@ export interface components {
             /** Note */
             note: string;
             outline: components["schemas"]["Outline"] | null;
+            /** Error */
+            error: string | null;
+            progress: components["schemas"]["ProgressOutput"];
         };
         /**
          * PhaseStatus
          * @enum {string}
          */
-        PhaseStatus: "drafting" | "review" | "approved";
+        PhaseStatus: "drafting" | "review" | "building" | "published" | "failed";
+        /** ProgressOutput */
+        ProgressOutput: {
+            /** Lessons */
+            lessons: number;
+            /** Lessons Ready */
+            lessons_ready: number;
+            /** Exercises Held Back */
+            exercises_held_back: number;
+            /** Cost Usd */
+            cost_usd: number;
+        };
         /**
          * Role
          * @enum {string}
@@ -1303,6 +1334,37 @@ export interface operations {
         };
     };
     approve_phase_api_v1_phases__phase_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                phase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhaseOutput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_phase_api_v1_phases__phase_id__retry_post: {
         parameters: {
             query?: never;
             header?: never;

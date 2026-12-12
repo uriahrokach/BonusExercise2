@@ -8,12 +8,16 @@ export type Outline = components["schemas"]["Outline"];
 export type UnitPlan = components["schemas"]["UnitPlan"];
 export type LessonPlan = components["schemas"]["LessonPlan"];
 
+// The statuses in which the AI is at work.
+const WORKING: Phase["status"][] = ["drafting", "building"];
 const POLL_MILLISECONDS = 2000;
 
 export const STATUS_LABELS: Record<Phase["status"], string> = {
   drafting: "Writing the outline…",
   review: "Ready for your review",
-  approved: "Approved",
+  building: "Writing the lessons…",
+  published: "Published",
+  failed: "Stopped",
 };
 
 export const phasesQuery = (courseId: string) =>
@@ -25,7 +29,9 @@ export const phasesQuery = (courseId: string) =>
           params: { path: { course_id: courseId } },
         }),
       ),
-    // Keep checking only while the server is still writing an outline.
+    // Keep checking only while there is progress to see.
     refetchInterval: (query) =>
-      query.state.data?.some((phase) => phase.status === "drafting") ? POLL_MILLISECONDS : false,
+      query.state.data?.some((phase) => WORKING.includes(phase.status))
+        ? POLL_MILLISECONDS
+        : false,
   });

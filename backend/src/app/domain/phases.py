@@ -1,7 +1,9 @@
+import logging
 from collections.abc import Sequence
 from itertools import groupby
 from uuid import UUID
 
+from pydantic_ai.exceptions import AgentRunError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +15,9 @@ from app.agent.outline import (
     SourceMaterial,
 )
 from app.db.models import Chunk, Course, Material, MaterialStatus, Phase, PhaseStatus
+from app.domain.agent_runs import describe_failure, record_run
+
+logger = logging.getLogger(__name__)
 
 
 async def list_phases(db: AsyncSession, course_id: UUID) -> Sequence[Phase]:
@@ -76,9 +81,16 @@ async def process_next_phase(db: AsyncSession, propose_outline: ProposeOutline) 
     if not phase:
         return False
 
-    outline = await propose_outline(await build_request(db, phase))
-    phase.outline = outline.model_dump(mode="json")
-    phase.status = PhaseStatus.REVIEW
+    try:
+        result = await propose_outline(await build_request(db, phase))
+    except AgentRunError as error:
+        logger.exception("Could not outline phase %s", phase.id)
+        phase.status = PhaseStatus.FAILED
+        phase.error = describe_failure(error)
+    else:
+        record_run(db, phase, "outline", result)
+        phase.outline = result.output.model_dump(mode="json")
+        phase.status = PhaseStatus.REVIEW
     await db.commit()
     return True
 

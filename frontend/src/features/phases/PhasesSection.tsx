@@ -32,7 +32,7 @@ export function PhasesSection({ courseId }: { courseId: string }) {
           ))}
         </ul>
       )}
-      {phases?.every((phase) => phase.status === "approved") && <StartPhase courseId={courseId} />}
+      {phases?.every((phase) => phase.status === "published") && <StartPhase courseId={courseId} />}
     </section>
   );
 }
@@ -72,6 +72,10 @@ function StartPhase({ courseId }: { courseId: string }) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       <NoteField />
+      <p className="text-sm text-muted">
+        The text of your files is sent to Anthropic, whose AI (Claude) writes the outline. Each use
+        costs money.
+      </p>
       {start.isError && <ErrorMessage>Couldn't start the phase. Try again.</ErrorMessage>}
       <Button type="submit" disabled={start.isPending}>
         Create outline from {newFiles.length} new {newFiles.length === 1 ? "file" : "files"}

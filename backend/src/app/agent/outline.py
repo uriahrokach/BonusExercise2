@@ -1,11 +1,12 @@
 """The outline step of the pipeline: what goes in, what comes out."""
 
-from collections.abc import Awaitable, Callable
-from typing import Annotated
+from collections.abc import Callable, Coroutine
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.agent.result import AgentResult
 from app.db.models import MaterialKind
 
 ShortText = Annotated[
@@ -50,4 +51,4 @@ class Outline(BaseModel):
     units: Annotated[list[UnitPlan], Field(min_length=1)]
 
 
-ProposeOutline = Callable[[OutlineRequest], Awaitable[Outline]]
+ProposeOutline = Callable[[OutlineRequest], Coroutine[Any, Any, AgentResult[Outline]]]

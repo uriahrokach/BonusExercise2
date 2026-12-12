@@ -38,6 +38,8 @@ export function PhasePage({ courseId, phaseId }: PhasePageProps) {
         )}
       </div>
       {isError && <ErrorMessage>Couldn't load the phase.</ErrorMessage>}
+      {phase?.error && <ErrorMessage>{phase.error}</ErrorMessage>}
+      {phase && <ProgressView progress={phase.progress} />}
       {phases && !phase && <p className="text-sm text-muted">This phase no longer exists.</p>}
       {phase?.outline && isEditing && (
         <OutlineEditor
@@ -56,13 +58,27 @@ export function PhasePage({ courseId, phaseId }: PhasePageProps) {
   );
 }
 
+function ProgressView({ progress }: { progress: Phase["progress"] }) {
+  const { lessons, lessons_ready, exercises_held_back, cost_usd } = progress;
+
+  return (
+    <div className="flex flex-col gap-1 text-sm text-muted empty:hidden">
+      {lessons > 0 && (
+        <p>
+          {lessons_ready} of {lessons} lessons ready
+        </p>
+      )}
+      {exercises_held_back > 0 && (
+        <p>Exercises left out because they failed their checks: {exercises_held_back}</p>
+      )}
+      {cost_usd > 0 && <p>AI cost: ${cost_usd.toFixed(2)}</p>}
+    </div>
+  );
+}
+
 function OutlineView({ outline, note }: { outline: Outline; note: string }) {
   return (
     <>
-      {/* Remove this once an AI model writes the outline. */}
-      <p className="rounded-xl bg-social-soft p-4 text-sm text-social-text">
-        This is a placeholder that only splits your files into equal parts. No AI has read them yet.
-      </p>
       {outline.units.map((unit, unitIndex) => (
         <section
           key={unitIndex}
@@ -103,6 +119,10 @@ function PhaseActions({ courseId, phase, onEdit }: PhaseActionsProps) {
     mutationFn: () => unwrap(api.POST("/api/v1/phases/{phase_id}/approve", { params })),
     onSuccess: () => queryClient.invalidateQueries(phasesQuery(courseId)),
   });
+  const retry = useMutation({
+    mutationFn: () => unwrap(api.POST("/api/v1/phases/{phase_id}/retry", { params })),
+    onSuccess: () => queryClient.invalidateQueries(phasesQuery(courseId)),
+  });
   const discard = useMutation({
     mutationFn: () => unwrap(api.DELETE("/api/v1/phases/{phase_id}", { params })),
     onSuccess: async () => {
@@ -111,7 +131,10 @@ function PhaseActions({ courseId, phase, onEdit }: PhaseActionsProps) {
       await queryClient.invalidateQueries({ queryKey: ["courses", courseId] });
     },
   });
-  const isPending = approve.isPending || discard.isPending;
+  const isPending = approve.isPending || retry.isPending || discard.isPending;
+
+  // The AI is working on it, or it is published and no longer changes.
+  if (phase.status !== "review" && phase.status !== "failed") return null;
 
   function confirmAndDiscard() {
     if (window.confirm("Discard this phase and its outline? Your files are kept.")) {
@@ -121,7 +144,7 @@ function PhaseActions({ courseId, phase, onEdit }: PhaseActionsProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      {(approve.isError || discard.isError) && (
+      {(approve.isError || retry.isError || discard.isError) && (
         <ErrorMessage>That didn't work. Try again.</ErrorMessage>
       )}
       {phase.status === "review" && (
@@ -130,9 +153,14 @@ function PhaseActions({ courseId, phase, onEdit }: PhaseActionsProps) {
             Edit outline
           </Button>
           <Button disabled={isPending} onClick={() => approve.mutate()}>
-            Approve
+            Approve and build
           </Button>
         </div>
+      )}
+      {phase.status === "failed" && (
+        <Button disabled={isPending} onClick={() => retry.mutate()}>
+          Try again
+        </Button>
       )}
       <button
         type="button"
