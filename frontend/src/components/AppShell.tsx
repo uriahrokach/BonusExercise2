@@ -1,12 +1,12 @@
 import { Outlet } from "@tanstack/react-router";
 
+import { AppHeader } from "./AppHeader";
 import { BottomNav } from "./BottomNav";
-import { ServerStatus } from "./ServerStatus";
 
 export function AppShell() {
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col">
-      <ServerStatus />
+      <AppHeader />
       <main className="flex-1 overflow-y-auto p-5">
         <Outlet />
       </main>

@@ -19,6 +19,10 @@ uv run alembic upgrade head
 uv run fastapi dev src/app/main.py
 ```
 
+Signing in needs a Google OAuth client. Copy `backend/.env.example` to `backend/.env` and fill it in.
+The client must allow this redirect URI:
+`http://localhost:5173/api/v1/auth/oauth/google/callback`
+
 Frontend, at http://localhost:5173:
 
 ```bash
