@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson: order the steps</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; font-family: Inter, sans-serif; color: #15161A; display: flex; flex-direction: column; overflow: hidden; position: relative">
+
+  <header style="display: flex; align-items: center; gap: 12px; padding: 16px 20px">
+    <a href="Main.dc.html" aria-label="Close lesson" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5C5F66" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </a>
+    <div role="progressbar" aria-label="Lesson progress" aria-valuenow="5" aria-valuemin="0" aria-valuemax="12" style="flex: 1; height: 14px; background: #EFEDE7; border-radius: 999px; overflow: hidden">
+      <div style="width: 42%; height: 100%; background: #C2410C; border-radius: 999px"></div>
+    </div>
+    <span style="font-size: 13px; font-weight: 600; color: #5C5F66">5/12</span>
+  </header>
+
+  <main style="flex: 1; padding: 8px 20px 0; display: flex; flex-direction: column; gap: 16px">
+    <div style="font-size: 12px; font-weight: 700; color: #5B3FD6; letter-spacing: 0.04em">ORDER THE STEPS</div>
+    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px; line-height: 1.25">Put the steps for finding the eigenvalues of A in order</h1>
+
+    <div style="display: flex; align-items: center; gap: 12px; background: #F6F5F1; border-radius: 12px; padding: 12px 16px">
+      <span style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-style: italic">A =</span>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 20px; padding: 4px 12px; border-left: 2px solid #15161A; border-right: 2px solid #15161A; font-size: 18px; font-weight: 500; text-align: center">
+        <span>2</span><span>1</span><span>1</span><span>2</span>
+      </div>
+      <span style="margin-left: auto; font-size: 11px; color: #5C5F66">Lecture 4, p. 9</span>
+    </div>
+
+    <div aria-label="Your order" style="min-height: 196px; border: 2px dashed #D6D3CA; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px">
+      <sc-if value="{{ noneChosen }}" hint-placeholder-val="{{ false }}">
+        <div style="color: #5C5F66; font-size: 13px; text-align: center; padding-top: 72px">Tap steps below to place them here</div>
+      </sc-if>
+      <sc-for list="{{ chosenItems }}" as="item" hint-placeholder-count="2">
+        <button onClick="{{ item.remove }}" style="display: flex; align-items: center; gap: 10px; text-align: left; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 2px solid #15161A; background: #FFFFFF; font-size: 14px; font-weight: 500; color: #15161A">
+          <span style="width: 22px; height: 22px; border-radius: 50%; background: #15161A; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{ item.num }}</span>
+          <span>{{ item.text }}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <div aria-label="Steps to choose from" style="display: flex; flex-direction: column; gap: 8px">
+      <sc-for list="{{ bankItems }}" as="item" hint-placeholder-count="3">
+        <button onClick="{{ item.add }}" style="text-align: left; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 2px solid #E4E2DB; box-shadow: 0 3px 0 #E4E2DB; background: #FFFFFF; font-size: 14px; font-weight: 500; color: #15161A">{{ item.text }}</button>
+      </sc-for>
+    </div>
+  </main>
+
+  <sc-if value="{{ showIdle }}" hint-placeholder-val="{{ true }}">
+    <footer style="padding: 16px 20px 28px; border-top: 1px solid #EFEDE7">
+      <button onClick="{{ check }}" style="width: 100%; min-height: 52px; border: none; border-radius: 14px; background: {{ checkBg }}; color: {{ checkInk }}; font-size: 16px; font-weight: 700; letter-spacing: 0.02em">CHECK</button>
+    </footer>
+  </sc-if>
+
+  <sc-if value="{{ showRight }}" hint-placeholder-val="{{ false }}">
+    <footer style="padding: 16px 20px 28px; background: #DCF5E3; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 10px; color: #14532D">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+        <div>
+          <div style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700">Nice work! +15 XP</div>
+          <div style="font-size: 13px">Row reduction changes eigenvalues, so it is not a step here.</div>
+        </div>
+      </div>
+      <button onClick="{{ reset }}" style="width: 100%; min-height: 52px; border: none; border-radius: 14px; background: #15803D; color: #FFFFFF; font-size: 16px; font-weight: 700">CONTINUE</button>
+    </footer>
+  </sc-if>
+
+  <sc-if value="{{ showWrong }}" hint-placeholder-val="{{ false }}">
+    <footer style="padding: 16px 20px 28px; background: #FFE8DC; display: flex; flex-direction: column; gap: 12px">
+      <div style="color: #7C2D12">
+        <div style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700">Not quite</div>
+        <div style="font-size: 13px">Set up det(A − λI) = 0 first, expand it, solve, then check with the trace. Row reduction does not belong.</div>
+      </div>
+      <button onClick="{{ retry }}" style="width: 100%; min-height: 52px; border: none; border-radius: 14px; background: #C2410C; color: #FFFFFF; font-size: 16px; font-weight: 700">TRY AGAIN</button>
+    </footer>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { chosen: [0, 1], result: null };
+  }
+  renderVals() {
+    const steps = [
+      'Write det(A − λI) = 0',
+      'Expand: (2 − λ)² − 1 = 0',
+      'Solve the quadratic: λ = 1 or λ = 3',
+      'Check: 1 + 3 equals the trace, 4',
+      'Row-reduce A to echelon form'
+    ];
+    const chosen = this.state.chosen;
+    const result = this.state.result;
+    const chosenItems = chosen.map((i, n) => ({
+      num: n + 1,
+      text: steps[i],
+      remove: () => this.setState({ chosen: chosen.filter((x) => x !== i), result: null })
+    }));
+    const bankItems = steps
+      .map((text, i) => ({ text, i }))
+      .filter((s) => !chosen.includes(s.i))
+      .map((s) => ({ text: s.text, add: () => this.setState({ chosen: chosen.concat([s.i]), result: null }) }));
+    const ready = chosen.length >= 4;
+    return {
+      chosenItems,
+      bankItems,
+      noneChosen: chosen.length === 0,
+      showIdle: result === null,
+      showRight: result === 'right',
+      showWrong: result === 'wrong',
+      checkBg: ready ? '#C2410C' : '#EFEDE7',
+      checkInk: ready ? '#FFFFFF' : '#5C5F66',
+      check: () => {
+        if (!ready) return;
+        const ok = chosen.length === 4 && chosen.every((x, n) => x === n);
+        this.setState({ result: ok ? 'right' : 'wrong' });
+      },
+      retry: () => this.setState({ chosen: [], result: null }),
+      reset: () => this.setState({ chosen: [0, 1], result: null })
+    };
+  }
+}
+</script>
+</body>
+</html>
