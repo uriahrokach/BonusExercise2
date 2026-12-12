@@ -36,6 +36,11 @@ export function PhasePage({ courseId, phaseId }: PhasePageProps) {
       </div>
       {isError && <ErrorMessage>Couldn't load the phase.</ErrorMessage>}
       {phase?.error && <ErrorMessage>{phase.error}</ErrorMessage>}
+      {phase?.status === "building" && (
+        <p className="text-sm text-muted">
+          Each lesson takes a minute or two. You can leave this page and come back.
+        </p>
+      )}
       {phase && <ProgressView progress={phase.progress} />}
       {phases && !phase && <p className="text-sm text-muted">This phase no longer exists.</p>}
       {phase?.units.map((unit, index) => <UnitView key={index} unit={unit} />)}
@@ -72,6 +77,7 @@ function UnitView({ unit }: { unit: Unit }) {
         {unit.lessons.map((lesson, index) => (
           <li key={index} dir="auto">
             {index + 1}. {lesson.goal}
+            {lesson.status === "ready" && <span className="text-correct"> ✓</span>}
           </li>
         ))}
       </ol>
