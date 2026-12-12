@@ -1,26 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from helpers import FakeGoogle, run_sql, sign_in, sign_in_as
-
-COURSES = "/api/v1/courses"
-ALGEBRA = {"title": "Linear Algebra 1", "language": "he"}
-
-
-@pytest.fixture
-def course(client: TestClient, google: FakeGoogle) -> str:
-    """A course owned by Noa, who is left signed in. Returns its address."""
-    sign_in_as(client, google, "noa")
-    return f"{COURSES}/{client.post(COURSES, json=ALGEBRA).json()['id']}"
-
-
-def join(client: TestClient, google: FakeGoogle, course: str, name: str) -> str:
-    """Have someone join through a new invite link, then sign Noa back in."""
-    token = client.post(f"{course}/invites").json()["token"]
-    user_id = sign_in_as(client, google, name)
-    assert client.post(f"/api/v1/invites/{token}/accept").status_code == 200
-    sign_in_as(client, google, "noa")
-    return user_id
+from helpers import ALGEBRA, COURSES, FakeGoogle, join, run_sql, sign_in, sign_in_as
 
 
 def test_courses_require_sign_in(client: TestClient) -> None:

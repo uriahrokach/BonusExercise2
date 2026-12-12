@@ -7,6 +7,12 @@ class Settings(BaseSettings):
 
     # Matches docker-compose.yml, so local development needs no database setting.
     database_url: str = "postgresql+asyncpg://app:app@localhost:5432/app"
+    # Matches docker-compose.yml. Any S3-compatible storage works.
+    s3_endpoint_url: str = "http://localhost:9000"
+    s3_region: str = "us-east-1"
+    s3_bucket: str = "materials"
+    s3_access_key: str = "minioadmin"
+    s3_secret_key: SecretStr = SecretStr("minioadmin")
     # Where users open the app. Google sends them back to an address under it.
     app_url: str = "http://localhost:5173"
     # Empty by default so tests and the API client generator run without a .env file.

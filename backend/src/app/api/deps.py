@@ -11,6 +11,7 @@ from app.db.models import Membership, Role, User
 from app.db.session import SessionDep
 from app.domain.courses import find_membership
 from app.domain.sessions import find_session_user
+from app.storage import Storage
 
 SESSION_COOKIE = "session"
 
@@ -19,12 +20,17 @@ def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
+def get_storage(request: Request) -> Storage:
+    return request.app.state.storage
+
+
 async def get_http_client() -> AsyncGenerator[httpx2.AsyncClient]:
     async with httpx2.AsyncClient() as client:
         yield client
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+StorageDep = Annotated[Storage, Depends(get_storage)]
 HttpClientDep = Annotated[httpx2.AsyncClient, Depends(get_http_client)]
 SessionTokenDep = Annotated[
     str | None, Depends(APIKeyCookie(name=SESSION_COOKIE, auto_error=False))
@@ -61,3 +67,12 @@ async def get_owner_membership(membership: MembershipDep) -> Membership:
 
 
 OwnerDep = Annotated[Membership, Depends(get_owner_membership)]
+
+
+async def get_editor_membership(membership: MembershipDep) -> Membership:
+    if membership.role not in (Role.OWNER, Role.EDITOR):
+        raise HTTPException(403, "Only the course owner and editors can do this")
+    return membership
+
+
+EditorDep = Annotated[Membership, Depends(get_editor_membership)]

@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 
 import { Button } from "../../components/Button";
+import { FIELD_STYLE } from "../../components/fieldStyle";
 import type { CourseInput } from "./queries";
 
 interface CourseFormProps {
@@ -9,8 +10,6 @@ interface CourseFormProps {
   isPending: boolean;
   onSubmit: (course: CourseInput) => void;
 }
-
-const FIELD = "min-h-11 rounded-xl border border-border bg-surface px-3 text-base font-normal";
 
 export function CourseForm({ initial, submitLabel, isPending, onSubmit }: CourseFormProps) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -35,12 +34,12 @@ export function CourseForm({ initial, submitLabel, isPending, onSubmit }: Course
           dir="auto"
           defaultValue={initial?.title}
           placeholder="Linear Algebra 1"
-          className={FIELD}
+          className={FIELD_STYLE}
         />
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Language of the material
-        <select name="language" defaultValue={initial?.language ?? "en"} className={FIELD}>
+        <select name="language" defaultValue={initial?.language ?? "en"} className={FIELD_STYLE}>
           <option value="en">English</option>
           <option value="he">Hebrew</option>
         </select>

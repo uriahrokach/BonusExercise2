@@ -2,10 +2,21 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, func, text
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+
+def text_enum(enum_class: type[StrEnum], name: str) -> Enum:
+    """Store an enum's values as text with a check constraint."""
+    return Enum(
+        enum_class,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        values_callable=lambda members: [member.value for member in members],
+    )
 
 
 class User(Base):
@@ -72,15 +83,7 @@ class Membership(Base):
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
-    role: Mapped[Role] = mapped_column(
-        Enum(
-            Role,
-            name="role",
-            native_enum=False,
-            create_constraint=True,
-            values_callable=lambda roles: [role.value for role in roles],
-        )
-    )
+    role: Mapped[Role] = mapped_column(text_enum(Role, "role"))
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -100,3 +103,61 @@ class Invite(Base):
     # Stored as is, unlike session tokens, so the owner can copy the link again.
     token: Mapped[str] = mapped_column(unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MaterialKind(StrEnum):
+    LECTURE = "lecture"
+    TIRGUL = "tirgul"
+    HOMEWORK = "homework"
+    EXAM = "exam"
+    NOTES = "notes"
+
+
+class MaterialStatus(StrEnum):
+    UPLOADING = "uploading"
+    PROCESSING = "processing"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class Material(Base):
+    """An uploaded file. Rows with the processing status are the worker's queue."""
+
+    __tablename__ = "materials"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    course_id: Mapped[UUID] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), index=True
+    )
+    filename: Mapped[str]
+    size_bytes: Mapped[int]
+    kind: Mapped[MaterialKind] = mapped_column(text_enum(MaterialKind, "kind"))
+    week: Mapped[int]
+    status: Mapped[MaterialStatus] = mapped_column(
+        text_enum(MaterialStatus, "status"), default=MaterialStatus.UPLOADING
+    )
+    # Why processing failed, worded for the person who uploaded the file.
+    error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    @property
+    def storage_key(self) -> str:
+        return f"{self.course_id}/{self.id}"
+
+
+class Chunk(Base):
+    """A passage of a material, small enough to search for and cite."""
+
+    __tablename__ = "chunks"
+    __table_args__ = (UniqueConstraint("material_id", "position"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    material_id: Mapped[UUID] = mapped_column(
+        ForeignKey("materials.id", ondelete="CASCADE")
+    )
+    position: Mapped[int]
+    # The PDF page or slide number. Word and text files have no fixed pages.
+    page: Mapped[int | None]
+    text: Mapped[str]

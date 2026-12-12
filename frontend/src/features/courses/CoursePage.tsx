@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
 import { ErrorMessage } from "../../components/ErrorMessage";
+import { MaterialsSection } from "../materials/MaterialsSection";
 import { CourseForm } from "./CourseForm";
 import { InviteSection } from "./InviteSection";
 import { MembersSection } from "./MembersSection";
@@ -19,6 +20,7 @@ export function CoursePage() {
       <h1 dir="auto" className="font-heading text-2xl font-bold">
         {course.title}
       </h1>
+      {course.role !== "learner" && <MaterialsSection courseId={course.id} />}
       {course.role === "owner" ? (
         <>
           <InviteSection courseId={course.id} />

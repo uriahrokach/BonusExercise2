@@ -1,0 +1,41 @@
+"""Background worker. Run with `uv run python -m app.workers.main`."""
+
+import asyncio
+import logging
+
+from botocore.exceptions import BotoCoreError, ClientError
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.config import Settings
+from app.domain.materials import process_next_material
+from app.storage import Storage
+
+POLL_SECONDS = 2
+
+logger = logging.getLogger(__name__)
+
+
+async def run_worker() -> None:
+    settings = Settings()
+    storage = Storage(settings)
+    await asyncio.to_thread(storage.create_bucket_if_missing)
+    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    logger.info("Waiting for materials")
+
+    while True:
+        try:
+            async with session_factory() as db:
+                found_work = await process_next_material(db, storage)
+        # The database or storage is briefly unavailable. The material stays queued.
+        except (SQLAlchemyError, BotoCoreError, ClientError, OSError):
+            logger.exception("Could not process materials, will try again")
+            found_work = False
+        if not found_work:
+            await asyncio.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(run_worker())

@@ -10,6 +10,8 @@ from app.domain.google import TOKEN_URL
 
 LOGIN = "/api/v1/auth/oauth/google"
 CALLBACK = "/api/v1/auth/oauth/google/callback"
+COURSES = "/api/v1/courses"
+ALGEBRA = {"title": "Linear Algebra 1", "language": "he"}
 
 
 class FakeGoogle:
@@ -63,3 +65,12 @@ def sign_in_as(client: TestClient, google: FakeGoogle, name: str) -> str:
     }
     sign_in(client)
     return client.get("/api/v1/me").json()["id"]
+
+
+def join(client: TestClient, google: FakeGoogle, course: str, name: str) -> str:
+    """Have someone join through a new invite link, then sign Noa back in."""
+    token = client.post(f"{course}/invites").json()["token"]
+    user_id = sign_in_as(client, google, name)
+    assert client.post(f"/api/v1/invites/{token}/accept").status_code == 200
+    sign_in_as(client, google, "noa")
+    return user_id

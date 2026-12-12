@@ -19,6 +19,13 @@ uv run alembic upgrade head
 uv run fastapi dev src/app/main.py
 ```
 
+Worker, which reads uploaded files. It also creates the storage bucket, so start it before uploading:
+
+```bash
+cd backend
+uv run python -m app.workers.main
+```
+
 Signing in needs a Google OAuth client. Copy `backend/.env.example` to `backend/.env` and fill it in.
 The client must allow this redirect URI:
 `http://localhost:5173/api/v1/auth/oauth/google/callback`
