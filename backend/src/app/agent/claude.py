@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext
 from pydantic_ai.models import Model
-from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
 from pydantic_ai.providers.anthropic import AnthropicProvider
 
 from app.agent.lesson import (
@@ -30,7 +30,8 @@ from app.domain.calculator import has_result
 from app.exercises import AnyExercise
 from app.exercises.base import Calculation, Text
 
-MODEL = "claude-opus-5-5"
+# Opus wrote good lessons too, but at about $0.23 each.
+MODEL = "claude-sonnet-5-5"
 # Raise this when changing the instructions, so each result can be traced to them.
 PROMPT_VERSION = 1
 # Includes the model's thinking. Much more would require streaming.
@@ -128,7 +129,10 @@ def build_model(api_key: str) -> Model:
     return AnthropicModel(
         MODEL,
         provider=AnthropicProvider(api_key=api_key),
-        settings={"max_tokens": MAX_TOKENS},
+        # Sonnet thinks harder by default, and thinking is most of the cost.
+        settings=AnthropicModelSettings(
+            max_tokens=MAX_TOKENS, anthropic_effort="medium"
+        ),
     )
 
 
