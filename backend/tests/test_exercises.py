@@ -39,6 +39,7 @@ def test_ambiguous_exercises_are_rejected() -> None:
             wrong_options=["1"],
             explanation=WHY,
             sources=[1],
+            calculations=[],
         )
     with pytest.raises(ValidationError, match="exactly once"):
         FillBlank(
@@ -47,6 +48,7 @@ def test_ambiguous_exercises_are_rejected() -> None:
             accepted_answers=["1"],
             explanation=WHY,
             sources=[1],
+            calculations=[],
         )
     with pytest.raises(ValidationError, match="different"):
         OrderSteps(
@@ -55,4 +57,5 @@ def test_ambiguous_exercises_are_rejected() -> None:
             steps=["a", "a", "b"],
             explanation=WHY,
             sources=[1],
+            calculations=[],
         )

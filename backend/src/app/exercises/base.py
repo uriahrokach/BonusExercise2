@@ -16,6 +16,13 @@ class BuiltExercise(BaseModel):
     answer: dict
 
 
+class Calculation(BaseModel):
+    """Arithmetic behind an answer, so that code can check it."""
+
+    expression: Text
+    result: Text
+
+
 class ExerciseDraft(BaseModel):
     """An exercise as the AI writes it, with the correct answer marked."""
 
@@ -25,6 +32,11 @@ class ExerciseDraft(BaseModel):
     sources: Annotated[
         list[int],
         Field(min_length=1, description="Numbers of the passages this is based on"),
+    ]
+
+    calculations: Annotated[
+        list[Calculation],
+        Field(description="Every calculation the answer depends on, or an empty list"),
     ]
 
     @abstractmethod

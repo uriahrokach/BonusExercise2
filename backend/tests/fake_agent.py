@@ -21,6 +21,7 @@ EXERCISES: list[AnyExercise] = [
         wrong_options=["60", "25"],
         explanation=WHY,
         sources=[1],
+        calculations=[],
     ),
     TrueFalse(
         type="true_false",
@@ -30,6 +31,7 @@ EXERCISES: list[AnyExercise] = [
         wrong_reasons=["By mistake", "It is 0"],
         explanation=WHY,
         sources=[1],
+        calculations=[],
     ),
     MatchPairs(
         type="match_pairs",
@@ -37,6 +39,7 @@ EXERCISES: list[AnyExercise] = [
         pairs=[Pair(left=f"{n}!", right=str(n * 2)) for n in range(1, 5)],
         explanation=WHY,
         sources=[1],
+        calculations=[],
     ),
     FillBlank(
         type="fill_blank",
@@ -44,6 +47,7 @@ EXERCISES: list[AnyExercise] = [
         accepted_answers=["6", "six"],
         explanation=WHY,
         sources=[1],
+        calculations=[],
     ),
     OrderSteps(
         type="order_steps",
@@ -51,6 +55,7 @@ EXERCISES: list[AnyExercise] = [
         steps=["a", "b", "c"],
         explanation=WHY,
         sources=[1],
+        calculations=[],
     ),
 ]
 

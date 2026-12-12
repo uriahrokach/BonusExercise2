@@ -26,8 +26,9 @@ from app.agent.outline import (
     UnitPlan,
 )
 from app.agent.result import AgentResult
+from app.domain.calculator import has_result
 from app.exercises import AnyExercise
-from app.exercises.base import Text
+from app.exercises.base import Calculation, Text
 
 MODEL = "claude-opus-5-5"
 # Raise this when changing the instructions, so each result can be traced to them.
@@ -66,13 +67,20 @@ new numbers or examples when the method is in the passages. Wrong options should
 mistakes students really make. Don't mention the passages, since students don't see
 them. Write in the course language and keep standard terms as the course uses them.
 Write every formula in LaTeX between dollar signs, such as $n!$.
+
+A calculator checks the calculations you list with each exercise. It knows only numbers,
++ - * / **, parentheses, pi, e, sqrt, exp, log (natural), sin, cos, tan, factorial(n),
+comb(n, k) and perm(n, k). Put the working in the expression and the number the exercise
+gives in the result, for example "factorial(5) / factorial(3)" and "20". Write results
+exactly, such as "1/52", or as decimals with at least three significant digits.
 {MATERIAL_RULES}"""
 
 REVIEWER_INSTRUCTIONS = f"""
 You check exercises for a university course before students see them. Solve each one
 yourself before looking at the marked answer. Report an exercise only if it has a real
 problem: the marked answer is wrong, another answer is also right, the passages don't
-support it, or a student couldn't tell what is being asked. Say what is wrong in one or
+support it, a number in the answer is missing from its listed calculations or differs
+from them, or a student couldn't tell what is being asked. Say what is wrong in one or
 two sentences, precisely enough to fix it. Don't report matters of taste.
 {MATERIAL_RULES}"""
 
@@ -194,11 +202,15 @@ def build_lesson_step(model: Model) -> WriteLesson:
         for rewrites_left in range(MAX_REWRITES, -1, -1):
             review = await reviewer.run(describe_exercises(request, unchecked))
             costs.append(review.usage.cost)
-            problems = find_unknown_sources(unchecked, len(request.passages)) | {
-                item.number: item.problem
-                for item in review.output.problems
-                if item.number in unchecked
-            }
+            problems = (
+                {
+                    item.number: item.problem
+                    for item in review.output.problems
+                    if item.number in unchecked
+                }
+                | find_unknown_sources(unchecked, len(request.passages))
+                | find_wrong_calculations(unchecked)
+            )
             if not problems or not rewrites_left:
                 break
             rewritten = await writer.run(
@@ -300,6 +312,24 @@ def find_unknown_sources(
         for number, exercise in exercises.items()
         if not all(1 <= source <= passage_count for source in exercise.sources)
     }
+
+
+def find_wrong_calculations(exercises: dict[int, AnyExercise]) -> dict[int, str]:
+    return {
+        number: problem
+        for number, exercise in exercises.items()
+        for calculation in exercise.calculations
+        if (problem := check_calculation(calculation))
+    }
+
+
+def check_calculation(calculation: Calculation) -> str | None:
+    try:
+        if has_result(calculation.expression, calculation.result):
+            return None
+    except ValueError as error:
+        return f"A calculation can't be checked. {error}"
+    return f"{calculation.expression} is not {calculation.result}."
 
 
 def pick_chunk_ids(passages: list[Passage], numbers: list[int]) -> list[UUID]:

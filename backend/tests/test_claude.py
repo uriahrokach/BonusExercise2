@@ -3,6 +3,7 @@
 import asyncio
 from uuid import uuid4
 
+import pytest
 from pydantic import BaseModel
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -22,6 +23,7 @@ from app.agent.claude import (
 from app.agent.lesson import LessonRequest, WrittenLesson
 from app.agent.outline import OutlineRequest, Passage, SourceMaterial
 from app.db.models import MaterialKind
+from app.exercises.base import Calculation
 from fake_agent import EXERCISES
 
 PASSAGES = [Passage(chunk_id=uuid4(), page=n, text=f"text {n}") for n in (1, 2)]
@@ -100,6 +102,28 @@ def test_exercise_citing_a_missing_passage_is_rewritten() -> None:
     )
 
     assert lesson.exercises[0].source_chunk_ids == [PASSAGES[0].chunk_id]
+
+
+@pytest.mark.parametrize("expression", ["2 * 8", "open('a')"])
+def test_exercise_with_a_wrong_calculation_is_rewritten(expression: str) -> None:
+    """Even when the reviewer misses it."""
+    wrong = EXERCISES[0].model_copy(
+        update={"calculations": [Calculation(expression=expression, result="15")]}
+    )
+    right = EXERCISES[0].model_copy(
+        update={"calculations": [Calculation(expression="3 * 5", result="15")]}
+    )
+    draft = DRAFT.model_copy(update={"exercises": [wrong, *DRAFT.exercises[1:]]})
+    lesson, prompts = write(
+        draft,
+        Review(problems=[]),
+        Replacements(replacements=[Replacement(number=1, exercise=right)]),
+        Review(problems=[]),
+    )
+
+    assert "Exercise 1: " in prompts[2]
+    assert lesson.exercises[0].draft == right
+    assert lesson.exercises[0].problem is None
 
 
 def test_outline_with_unknown_passages_is_sent_back() -> None:
