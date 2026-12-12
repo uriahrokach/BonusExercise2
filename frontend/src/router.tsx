@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  Outlet,
   redirect,
 } from "@tanstack/react-router";
 
@@ -10,64 +11,108 @@ import { meQuery } from "./api/me";
 import { AppShell } from "./components/AppShell";
 import { LoadFailedPage } from "./components/LoadFailedPage";
 import { LoginPage } from "./components/LoginPage";
+import { NotFoundPage } from "./components/NotFoundPage";
 import { PlaceholderPage } from "./components/PlaceholderPage";
+import { CoursePage } from "./features/courses/CoursePage";
+import { CoursesPage } from "./features/courses/CoursesPage";
+import { JoinPage } from "./features/courses/JoinPage";
+import { coursesQuery } from "./features/courses/queries";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  notFoundComponent: () => <PlaceholderPage title="Page not found" />,
+  notFoundComponent: NotFoundPage,
 });
 
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
-  validateSearch: (search): { failed?: boolean } => ({
+  validateSearch: (search): { failed?: boolean; next?: string } => ({
     failed: search.failed === true || undefined,
+    next: typeof search.next === "string" ? search.next : undefined,
   }),
   beforeLoad: async ({ context }) => {
     const me = await context.queryClient.ensureQueryData(meQuery);
     if (me) throw redirect({ to: "/" });
   },
-  component: () => <LoginPage failed={loginRoute.useSearch().failed ?? false} />,
+  component: () => {
+    const { failed = false, next = "/" } = loginRoute.useSearch();
+    return <LoginPage failed={failed} next={next} />;
+  },
 });
 
-// Every page inside the shell requires a signed-in user.
-const shellRoute = createRoute({
+// Every page below requires a signed-in user.
+const signedInRoute = createRoute({
   getParentRoute: () => rootRoute,
-  id: "shell",
-  beforeLoad: async ({ context }) => {
+  id: "signed-in",
+  beforeLoad: async ({ context, location }) => {
     const me = await context.queryClient.ensureQueryData(meQuery);
-    if (!me) throw redirect({ to: "/login" });
+    if (!me) throw redirect({ to: "/login", search: { next: location.href } });
   },
+  component: Outlet,
+});
+
+const homeRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/",
+  beforeLoad: async ({ context }) => {
+    const [course] = await context.queryClient.ensureQueryData(coursesQuery);
+    if (!course) throw redirect({ to: "/courses" });
+    throw redirect({ to: "/courses/$courseId", params: { courseId: course.id } });
+  },
+});
+
+const coursesRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/courses",
+  loader: ({ context }) => context.queryClient.ensureQueryData(coursesQuery),
+  component: CoursesPage,
+});
+
+const joinRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/join/$token",
+  component: () => <JoinPage token={joinRoute.useParams().token} />,
+});
+
+const courseRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/courses/$courseId",
+  loader: ({ context }) => context.queryClient.ensureQueryData(coursesQuery),
   component: AppShell,
 });
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  shellRoute.addChildren([
-    createRoute({
-      getParentRoute: () => shellRoute,
-      path: "/",
-      component: () => <PlaceholderPage title="Learn" />,
-    }),
-    createRoute({
-      getParentRoute: () => shellRoute,
-      path: "/review",
-      component: () => <PlaceholderPage title="Review" />,
-    }),
-    createRoute({
-      getParentRoute: () => shellRoute,
-      path: "/challenge",
-      component: () => <PlaceholderPage title="Challenge" />,
-    }),
-    createRoute({
-      getParentRoute: () => shellRoute,
-      path: "/friends",
-      component: () => <PlaceholderPage title="Friends" />,
-    }),
-    createRoute({
-      getParentRoute: () => shellRoute,
-      path: "/course",
-      component: () => <PlaceholderPage title="Course" />,
-    }),
+  signedInRoute.addChildren([
+    homeRoute,
+    coursesRoute,
+    joinRoute,
+    courseRoute.addChildren([
+      createRoute({
+        getParentRoute: () => courseRoute,
+        path: "/",
+        component: () => <PlaceholderPage title="Learn" />,
+      }),
+      createRoute({
+        getParentRoute: () => courseRoute,
+        path: "/review",
+        component: () => <PlaceholderPage title="Review" />,
+      }),
+      createRoute({
+        getParentRoute: () => courseRoute,
+        path: "/challenge",
+        component: () => <PlaceholderPage title="Challenge" />,
+      }),
+      createRoute({
+        getParentRoute: () => courseRoute,
+        path: "/friends",
+        component: () => <PlaceholderPage title="Friends" />,
+      }),
+      createRoute({
+        getParentRoute: () => courseRoute,
+        path: "/course",
+        component: CoursePage,
+      }),
+    ]),
   ]),
 ]);
 

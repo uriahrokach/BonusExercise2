@@ -1,18 +1,22 @@
-export function LoginPage({ failed }: { failed: boolean }) {
+import { ErrorMessage } from "./ErrorMessage";
+
+interface LoginPageProps {
+  failed: boolean;
+  // The page to open after signing in.
+  next: string;
+}
+
+export function LoginPage({ failed, next }: LoginPageProps) {
   return (
     <main className="mx-auto flex h-dvh max-w-md flex-col justify-center gap-6 p-5">
       <div>
         <h1 className="font-heading text-3xl font-bold">Learn your courses, a few minutes a day</h1>
         <p className="mt-3 text-muted">Short lessons made from your own course material.</p>
       </div>
-      {failed && (
-        <p role="alert" className="rounded-xl bg-primary-soft p-4 text-sm text-primary-shadow">
-          Signing in didn't work. Please try again.
-        </p>
-      )}
+      {failed && <ErrorMessage>Signing in didn't work. Please try again.</ErrorMessage>}
       {/* A plain link, because the server redirects the whole page to Google. */}
       <a
-        href="/api/v1/auth/oauth/google"
+        href={`/api/v1/auth/oauth/google?next=${encodeURIComponent(next)}`}
         className="flex min-h-13 items-center justify-center gap-3 rounded-xl border border-border bg-surface font-semibold"
       >
         <GoogleLogo />

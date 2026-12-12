@@ -8,7 +8,7 @@ async function logOut() {
   if (!response.ok) throw new Error(`Logging out failed: ${response.status}`);
 }
 
-export function AppHeader() {
+export function AccountBar() {
   const { data: me } = useQuery(meQuery);
   const { mutate, isPending, isError } = useMutation({
     mutationFn: logOut,
@@ -17,7 +17,7 @@ export function AppHeader() {
   });
 
   return (
-    <header className="flex items-center justify-between border-b border-border bg-surface px-5 py-2">
+    <header className="flex items-center justify-between">
       <span className="truncate text-sm font-semibold" dir="auto">
         {me?.display_name}
       </span>

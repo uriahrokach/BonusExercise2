@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.api import auth, health, me
+from app.api import auth, courses, health, invites, me, members
 from app.config import Settings
 
 
@@ -24,8 +24,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/v1/openapi.json",
     )
     app.state.settings = settings
-    for router in (health.router, auth.router, me.router):
-        app.include_router(router, prefix="/api/v1")
+    for area in (health, auth, me, courses, members, invites):
+        app.include_router(area.router, prefix="/api/v1")
     return app
 
 

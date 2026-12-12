@@ -1,97 +1,10 @@
-import asyncio
-from collections.abc import AsyncGenerator, Iterator
 from urllib.parse import parse_qs, urlsplit
 
-import httpx2
-import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.api.deps import get_http_client
-from app.config import Settings
-from app.domain.google import TOKEN_URL
-from app.main import create_app
+from helpers import CALLBACK, LOGIN, FakeGoogle, run_sql, sign_in, start_login
 
-LOGIN = "/api/v1/auth/oauth/google"
-CALLBACK = "/api/v1/auth/oauth/google/callback"
-LOGIN_FAILED = "http://localhost:5173/login?failed=true"
-
-
-class FakeGoogle:
-    """Stands in for Google's servers; tests change the profile it returns."""
-
-    def __init__(self) -> None:
-        self.token_status = 200
-        self.token_request: dict[str, list[str]] = {}
-        self.profile = {
-            "sub": "google-noa",
-            "email": "noa@example.com",
-            "email_verified": True,
-            "name": "Noa",
-            "picture": "https://example.com/noa.png",
-        }
-
-    def respond(self, request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == TOKEN_URL:
-            self.token_request = parse_qs(request.content.decode())
-            return httpx2.Response(self.token_status, json={"access_token": "token"})
-        assert request.headers["Authorization"] == "Bearer token"
-        return httpx2.Response(200, json=self.profile)
-
-
-@pytest.fixture
-def google() -> FakeGoogle:
-    return FakeGoogle()
-
-
-@pytest.fixture
-def app(database_url: str, google: FakeGoogle) -> FastAPI:
-    app = create_app(
-        Settings(
-            database_url=database_url,
-            app_url="http://localhost:5173",
-            google_client_id="client-id",
-            google_client_secret=SecretStr("client-secret"),
-        )
-    )
-
-    async def get_fake_client() -> AsyncGenerator[httpx2.AsyncClient]:
-        transport = httpx2.MockTransport(google.respond)
-        async with httpx2.AsyncClient(transport=transport) as client:
-            yield client
-
-    app.dependency_overrides[get_http_client] = get_fake_client
-    return app
-
-
-@pytest.fixture
-def client(app: FastAPI, database_url: str) -> Iterator[TestClient]:
-    run_sql(database_url, "TRUNCATE users CASCADE")
-    with TestClient(app, follow_redirects=False) as client:
-        yield client
-
-
-def run_sql(database_url: str, statement: str) -> None:
-    async def run() -> None:
-        engine = create_async_engine(database_url)
-        async with engine.begin() as connection:
-            await connection.execute(text(statement))
-        await engine.dispose()
-
-    asyncio.run(run())
-
-
-def start_login(client: TestClient) -> str:
-    location = client.get(LOGIN).headers["location"]
-    return parse_qs(urlsplit(location).query)["state"][0]
-
-
-def sign_in(client: TestClient) -> httpx2.Response:
-    state = start_login(client)
-    return client.get(CALLBACK, params={"code": "code", "state": state})
+LOGIN_FAILED = "http://localhost:5173/login?failed=true&next=%2F"
 
 
 def test_login_redirects_to_google(client: TestClient) -> None:
@@ -110,7 +23,7 @@ def test_signing_in_creates_a_user_and_a_session(
 ) -> None:
     response = sign_in(client)
 
-    assert response.headers["location"] == "http://localhost:5173"
+    assert response.headers["location"] == "http://localhost:5173/"
     assert "HttpOnly" in response.headers["set-cookie"]
     assert google.token_request["client_secret"] == ["client-secret"]
     me = client.get("/api/v1/me").json()
@@ -137,6 +50,18 @@ def test_callback_rejects_a_state_from_another_browser(client: TestClient) -> No
 
     assert response.headers["location"] == LOGIN_FAILED
     assert client.get("/api/v1/me").status_code == 401
+
+
+def test_login_returns_to_the_page_it_started_from(client: TestClient) -> None:
+    state = start_login(client, next_path="/join/abc")
+    response = client.get(CALLBACK, params={"code": "code", "state": state})
+
+    assert response.headers["location"] == "http://localhost:5173/join/abc"
+
+
+def test_login_rejects_a_next_address_on_another_site(client: TestClient) -> None:
+    for address in ("https://evil.example", "@evil.example", ".evil.example"):
+        assert client.get(LOGIN, params={"next": address}).status_code == 422
 
 
 def test_callback_rejects_a_missing_state(client: TestClient) -> None:

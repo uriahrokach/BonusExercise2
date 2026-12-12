@@ -16,6 +16,9 @@ dependencies = [
 requires = ["uv_build>=0.11.4,<0.12"]
 build-backend = "uv_build"
 
+[tool.ruff]
+src = ["src", "tests"]
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "ANN"]
 
@@ -25,6 +28,7 @@ known-third-party = ["alembic"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 
 [dependency-groups]
 dev = [
@@ -33,3 +37,6 @@ dev = [
     "testcontainers[postgres]>=4.15.0",
     "ty>=1.4.0",
 ]
+
+[tool.ty.environment]
+root = ["./src", "./tests"]
