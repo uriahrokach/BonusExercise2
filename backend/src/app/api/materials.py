@@ -44,6 +44,7 @@ class MaterialOutput(BaseModel):
     week: int
     status: MaterialStatus
     error: str | None
+    phase_id: UUID | None
 
 
 class Upload(BaseModel):
@@ -97,6 +98,8 @@ async def complete_upload(
 async def delete_material(
     db: SessionDep, storage: StorageDep, material: EditableMaterialDep
 ) -> None:
+    if material.phase_id:
+        raise HTTPException(409, "This file is used in a phase")
     await db.delete(material)
     await db.commit()
     await asyncio.to_thread(storage.delete, material.storage_key)

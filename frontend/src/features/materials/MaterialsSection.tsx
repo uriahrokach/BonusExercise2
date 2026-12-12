@@ -51,15 +51,19 @@ function MaterialRow({ courseId, material }: { courseId: string; material: Mater
             {KIND_LABELS[material.kind]} · Week {material.week} · <Status material={material} />
           </p>
         </div>
-        <button
-          type="button"
-          aria-label={`Remove ${material.filename}`}
-          disabled={remove.isPending}
-          onClick={confirmAndRemove}
-          className="min-h-11 font-semibold text-primary"
-        >
-          Remove
-        </button>
+        {material.phase_id ? (
+          <span className="text-muted">In a phase</span>
+        ) : (
+          <button
+            type="button"
+            aria-label={`Remove ${material.filename}`}
+            disabled={remove.isPending}
+            onClick={confirmAndRemove}
+            className="min-h-11 font-semibold text-primary"
+          >
+            Remove
+          </button>
+        )}
       </div>
       {material.error && <p className="mt-1 text-primary">{material.error}</p>}
       {remove.isError && <ErrorMessage>Couldn't remove the file. Try again.</ErrorMessage>}

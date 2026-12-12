@@ -19,7 +19,7 @@ uv run alembic upgrade head
 uv run fastapi dev src/app/main.py
 ```
 
-Worker, which reads uploaded files and indexes them for search. It also creates the storage bucket, so start it before uploading. The first start downloads the BGE-M3 model (about 2.3 GB):
+Worker, which reads uploaded files, indexes them for search and writes phase outlines. It also creates the storage bucket, so start it before uploading. The first start downloads the BGE-M3 model (about 2.3 GB):
 
 ```bash
 cd backend

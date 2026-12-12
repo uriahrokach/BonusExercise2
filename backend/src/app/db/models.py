@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, Enum, ForeignKey, Index, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -109,6 +110,38 @@ class Invite(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class PhaseStatus(StrEnum):
+    DRAFTING = "drafting"
+    REVIEW = "review"
+    APPROVED = "approved"
+
+
+class Phase(Base):
+    """A batch of lessons built from one round of uploads.
+
+    Rows with the drafting status are the worker's queue.
+    """
+
+    __tablename__ = "phases"
+    __table_args__ = (UniqueConstraint("course_id", "number"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    course_id: Mapped[UUID] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE")
+    )
+    number: Mapped[int]
+    status: Mapped[PhaseStatus] = mapped_column(
+        text_enum(PhaseStatus, "status"), default=PhaseStatus.DRAFTING
+    )
+    # The owner's wishes for the AI.
+    note: Mapped[str]
+    # An app.agent.outline.Outline. The owner edits it as a whole until approval.
+    outline: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class MaterialKind(StrEnum):
     LECTURE = "lecture"
     TIRGUL = "tirgul"
@@ -132,6 +165,10 @@ class Material(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     course_id: Mapped[UUID] = mapped_column(
         ForeignKey("courses.id", ondelete="CASCADE"), index=True
+    )
+    # Set once the file is used in a phase.
+    phase_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("phases.id", ondelete="SET NULL"), index=True
     )
     filename: Mapped[str]
     size_bytes: Mapped[int]

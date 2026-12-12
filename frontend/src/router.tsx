@@ -17,6 +17,7 @@ import { CoursePage } from "./features/courses/CoursePage";
 import { CoursesPage } from "./features/courses/CoursesPage";
 import { JoinPage } from "./features/courses/JoinPage";
 import { coursesQuery } from "./features/courses/queries";
+import { PhasePage } from "./features/phases/PhasePage";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   notFoundComponent: NotFoundPage,
@@ -80,6 +81,12 @@ const courseRoute = createRoute({
   component: AppShell,
 });
 
+const phaseRoute = createRoute({
+  getParentRoute: () => courseRoute,
+  path: "/phases/$phaseId",
+  component: () => <PhasePage {...phaseRoute.useParams()} />,
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   signedInRoute.addChildren([
@@ -112,6 +119,7 @@ const routeTree = rootRoute.addChildren([
         path: "/course",
         component: CoursePage,
       }),
+      phaseRoute,
     ]),
   ]),
 ]);

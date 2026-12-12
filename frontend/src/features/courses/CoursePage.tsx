@@ -5,6 +5,7 @@ import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { MaterialsSection } from "../materials/MaterialsSection";
+import { PhasesSection } from "../phases/PhasesSection";
 import { CourseForm } from "./CourseForm";
 import { InviteSection } from "./InviteSection";
 import { MembersSection } from "./MembersSection";
@@ -23,6 +24,7 @@ export function CoursePage() {
       {course.role !== "learner" && <MaterialsSection courseId={course.id} />}
       {course.role === "owner" ? (
         <>
+          <PhasesSection courseId={course.id} />
           <InviteSection courseId={course.id} />
           <MembersSection courseId={course.id} />
           <EditCourse key={course.id} course={course} />

@@ -1,60 +1,19 @@
-import asyncio
-from pathlib import Path
-
-import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.config import Settings
-from app.db.models import EMBEDDING_DIMENSIONS, Chunk
-from app.domain.materials import process_next_material
-from app.storage import CONTENT_TYPE, Storage
-from helpers import FakeGoogle, join, sign_in_as
-
-PDF = (Path(__file__).parent / "files" / "hebrew.pdf").read_bytes()
-
-
-def start_upload(client: TestClient, course: str, filename: str, size: int) -> dict:
-    data = {"filename": filename, "size_bytes": size, "kind": "lecture", "week": 4}
-    response = client.post(f"{course}/materials", json=data)
-    assert response.status_code == 201
-    return response.json()
-
-
-def put_file(url: str, content: bytes) -> int:
-    headers = {"Content-Type": CONTENT_TYPE}
-    return httpx2.put(url, content=content, headers=headers).status_code
-
-
-def upload(client: TestClient, course: str, filename: str, content: bytes) -> str:
-    started = start_upload(client, course, filename, len(content))
-    assert put_file(started["url"], content) == 200
-    address = f"/api/v1/materials/{started['material_id']}"
-    assert client.post(f"{address}/complete").status_code == 204
-    return started["material_id"]
-
-
-def fake_embed(text: str) -> list[float]:
-    """Stands in for the real model, which is a 2.3 GB download."""
-    return [float(len(text))] * EMBEDDING_DIMENSIONS
-
-
-def run_worker(settings: Settings, storage: Storage) -> list[Chunk]:
-    """Process everything that is waiting, then return all stored chunks."""
-
-    async def run() -> list[Chunk]:
-        engine = create_async_engine(settings.database_url)
-        async with AsyncSession(engine, expire_on_commit=False) as db:
-            while await process_next_material(db, storage, fake_embed):
-                pass
-            chunks = await db.scalars(select(Chunk).order_by(Chunk.position))
-            found = list(chunks)
-        await engine.dispose()
-        return found
-
-    return asyncio.run(run())
+from app.storage import Storage
+from helpers import (
+    PDF,
+    FakeGoogle,
+    fake_embed,
+    join,
+    put_file,
+    run_worker,
+    sign_in_as,
+    start_upload,
+    upload,
+)
 
 
 def test_uploaded_pdf_becomes_chunks_with_page_numbers(

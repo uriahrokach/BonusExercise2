@@ -7,8 +7,10 @@ from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.agent.stub import propose_outline
 from app.config import Settings
 from app.domain.materials import process_next_material
+from app.domain.phases import process_next_phase
 from app.embedding import Embedder
 from app.storage import Storage
 
@@ -25,15 +27,17 @@ async def run_worker() -> None:
     embedder = await asyncio.to_thread(Embedder)
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    logger.info("Waiting for materials")
+    logger.info("Waiting for work")
 
     while True:
         try:
             async with session_factory() as db:
-                found_work = await process_next_material(db, storage, embedder.embed)
-        # The database or storage is briefly unavailable. The material stays queued.
+                found_work = await process_next_material(
+                    db, storage, embedder.embed
+                ) or await process_next_phase(db, propose_outline)
+        # The database or storage is briefly unavailable. The work stays queued.
         except (SQLAlchemyError, BotoCoreError, ClientError, OSError):
-            logger.exception("Could not process materials, will try again")
+            logger.exception("Could not finish the work, will try again")
             found_work = False
         if not found_work:
             await asyncio.sleep(POLL_SECONDS)
