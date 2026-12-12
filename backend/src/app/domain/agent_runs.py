@@ -2,6 +2,7 @@ from pydantic_ai.exceptions import (
     AgentRunError,
     ModelAuthenticationError,
     ModelQuotaExceededError,
+    ModelRateLimitError,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,7 +27,12 @@ def record_run[Output](
 
 def describe_failure(error: AgentRunError) -> str:
     if isinstance(error, ModelAuthenticationError):
-        return "The AI isn't set up. Its API key is missing or wrong."
+        return (
+            "The AI isn't set up. Check its API key, or sign in to Claude Code again "
+            "if it uses your Claude plan."
+        )
     if isinstance(error, ModelQuotaExceededError):
         return "The AI account has run out of credit."
+    if isinstance(error, ModelRateLimitError):
+        return "The AI has reached its usage limit. Try again after it resets."
     return "The AI couldn't finish this."

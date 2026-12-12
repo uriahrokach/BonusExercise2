@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,5 +20,9 @@ class Settings(BaseSettings):
     # Empty by default so tests and the API client generator run without a .env file.
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
-    # Only the worker needs it. Without it, uploads work but lessons can't be written.
+    # What pays for writing lessons: API credit, or the Claude plan that Claude Code on
+    # this computer is signed in to.
+    claude_billing: Literal["api", "plan"] = "api"
+    # Only the worker needs it, for "api". Without it, uploads work but lessons can't be
+    # written.
     anthropic_api_key: SecretStr = SecretStr("")

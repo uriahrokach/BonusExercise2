@@ -26,7 +26,12 @@ cd backend
 uv run python -m app.workers.main
 ```
 
-Writing lessons uses Claude, which costs money per use. Put a key from the [Claude Console](https://platform.claude.com/settings/keys) in `backend/.env` as `ANTHROPIC_API_KEY`, then restart the worker. Everything else works without it.
+Writing lessons uses Claude. Choose what pays for it with `CLAUDE_BILLING` in `backend/.env`, then restart the worker:
+
+- `api` (the default) costs money per use. Put a key from the [Claude Console](https://platform.claude.com/settings/keys) in `ANTHROPIC_API_KEY`.
+- `plan` uses the Claude plan that [Claude Code](https://code.claude.com/docs) on this computer is signed in to, and counts towards its usage limits. It is only for running the app yourself: an app that serves other people must use an API key.
+
+Everything else works without either.
 
 Signing in needs a Google OAuth client. Copy `backend/.env.example` to `backend/.env` and fill it in.
 The client must allow this redirect URI:

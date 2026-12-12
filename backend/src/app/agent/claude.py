@@ -1,7 +1,7 @@
 """The pipeline's AI steps, run by Claude through Pydantic AI."""
 
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -10,6 +10,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
 from pydantic_ai.providers.anthropic import AnthropicProvider
 
+from app.agent.claude_plan import build_plan_model
 from app.agent.lesson import (
     LessonRequest,
     WriteLesson,
@@ -36,6 +37,8 @@ MODEL = "claude-sonnet-5-5"
 PROMPT_VERSION = 1
 # Includes the model's thinking. Much more would require streaming.
 MAX_TOKENS = 20_000
+# Sonnet thinks harder by default, and thinking is most of the cost.
+EFFORT = "medium"
 MAX_REWRITES = 2
 LANGUAGES = {"en": "English", "he": "Hebrew"}
 
@@ -125,14 +128,13 @@ class Review(BaseModel):
     problems: list[Problem]
 
 
-def build_model(api_key: str) -> Model:
+def build_model(billing: Literal["api", "plan"], api_key: str) -> Model:
+    if billing == "plan":
+        return build_plan_model(MODEL, EFFORT)
     return AnthropicModel(
         MODEL,
         provider=AnthropicProvider(api_key=api_key),
-        # Sonnet thinks harder by default, and thinking is most of the cost.
-        settings=AnthropicModelSettings(
-            max_tokens=MAX_TOKENS, anthropic_effort="medium"
-        ),
+        settings=AnthropicModelSettings(max_tokens=MAX_TOKENS, anthropic_effort=EFFORT),
     )
 
 

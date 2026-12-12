@@ -35,9 +35,7 @@ async def run_worker() -> None:
     await asyncio.to_thread(storage.create_bucket_if_missing)
     logger.info("Loading the embedding model (about 2.3 GB to download the first time)")
     embedder = await asyncio.to_thread(Embedder)
-    propose_outline, write_lesson = build_agent_steps(
-        settings.anthropic_api_key.get_secret_value()
-    )
+    propose_outline, write_lesson = build_agent_steps(settings)
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     logger.info("Waiting for work")
@@ -58,9 +56,10 @@ async def run_worker() -> None:
             await asyncio.sleep(POLL_SECONDS)
 
 
-def build_agent_steps(api_key: str) -> tuple[ProposeOutline, WriteLesson]:
-    if api_key:
-        model = build_model(api_key)
+def build_agent_steps(settings: Settings) -> tuple[ProposeOutline, WriteLesson]:
+    api_key = settings.anthropic_api_key.get_secret_value()
+    if api_key or settings.claude_billing == "plan":
+        model = build_model(settings.claude_billing, api_key)
         return build_outline_step(model), build_lesson_step(model)
 
     # Fails the same way as a wrong key, without sending course material anywhere.
