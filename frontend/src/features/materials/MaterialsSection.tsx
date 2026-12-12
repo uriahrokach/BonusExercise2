@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap } from "../../api/client";
+import { ConfirmButton } from "../../components/ConfirmButton";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { KIND_LABELS, type Material, materialsQuery } from "./materials";
 import { UploadForm } from "./UploadForm";
@@ -36,10 +37,6 @@ function MaterialRow({ courseId, material }: { courseId: string; material: Mater
     onSuccess: () => queryClient.invalidateQueries(materialsQuery(courseId)),
   });
 
-  function confirmAndRemove() {
-    if (window.confirm(`Remove ${material.filename}?`)) remove.mutate();
-  }
-
   return (
     <li className="py-3 text-sm">
       <div className="flex items-center gap-3">
@@ -51,18 +48,19 @@ function MaterialRow({ courseId, material }: { courseId: string; material: Mater
             {KIND_LABELS[material.kind]} · Week {material.week} · <Status material={material} />
           </p>
         </div>
-        {material.phase_id ? (
-          <span className="text-muted">In a phase</span>
-        ) : (
-          <button
-            type="button"
+        {material.phase_number === null ? (
+          <ConfirmButton
+            title="Remove this file?"
+            text={material.filename}
+            confirmLabel="Remove"
             aria-label={`Remove ${material.filename}`}
             disabled={remove.isPending}
-            onClick={confirmAndRemove}
-            className="min-h-11 font-semibold text-primary"
+            onConfirm={() => remove.mutate()}
           >
             Remove
-          </button>
+          </ConfirmButton>
+        ) : (
+          <span className="text-muted">In phase {material.phase_number}</span>
         )}
       </div>
       {material.error && <p className="mt-1 text-primary">{material.error}</p>}

@@ -1,12 +1,19 @@
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Chunk, Material, MaterialStatus
+from app.db.models import (
+    Chunk,
+    Material,
+    MaterialStatus,
+    Phase,
+    PhaseStatus,
+    phase_materials,
+)
 from app.domain.chunking import split_text
 from app.domain.extraction import Section, extract_sections
 from app.storage import Storage
@@ -24,6 +31,21 @@ async def list_materials(db: AsyncSession, course_id: UUID) -> Sequence[Material
         .order_by(Material.week, Material.created_at)
     )
     return materials.all()
+
+
+async def find_phase_numbers(
+    db: AsyncSession, material_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    """The phase each file is used in. Files that aren't in use are left out."""
+    rows = await db.execute(
+        select(phase_materials.c.material_id, Phase.number)
+        .join(Phase, Phase.id == phase_materials.c.phase_id)
+        .where(
+            phase_materials.c.material_id.in_(material_ids),
+            Phase.status != PhaseStatus.ARCHIVED,
+        )
+    )
+    return {material_id: number for material_id, number in rows}
 
 
 async def process_next_material(

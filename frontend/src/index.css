@@ -21,8 +21,166 @@
   --color-xp: #b45309;
   --font-sans: "Inter Variable", sans-serif;
   --font-heading: "Space Grotesk Variable", sans-serif;
+
+  --animate-rise: rise 300ms ease-out backwards;
+  --animate-pop: pop 300ms ease-out backwards;
+  --animate-shake: shake 300ms ease-in-out;
+  --animate-slide-in: slide-in 250ms ease-out;
+  --animate-slide-up: slide-up 250ms ease-out;
+  --animate-ring: ring 2s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 12px;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.9;
+    }
+    60% {
+      scale: 1.03;
+    }
+  }
+  @keyframes shake {
+    25% {
+      translate: -6px;
+    }
+    75% {
+      translate: 6px;
+    }
+  }
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      translate: var(--slide-from, 40px);
+    }
+  }
+  @keyframes slide-up {
+    from {
+      translate: 0 100%;
+    }
+  }
+  @keyframes ring {
+    50% {
+      outline-offset: 8px;
+    }
+  }
 }
 
 body {
   @apply bg-background font-sans text-ink;
+}
+
+@layer base {
+  /* Buttons react the moment they are touched. */
+  button,
+  a {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      scale 120ms,
+      background-color 150ms,
+      border-color 150ms,
+      color 150ms,
+      opacity 150ms;
+  }
+  button:not(:disabled):active,
+  a:active {
+    scale: 0.97;
+  }
+}
+
+.sheet {
+  width: 100%;
+  max-width: 28rem;
+  margin: auto auto 0;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  /* Closed, which is also where it opens from. */
+  translate: 0 100%;
+  transition:
+    translate 200ms ease-out,
+    opacity 200ms,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+
+  &::backdrop {
+    background: rgb(21 22 26 / 0.5);
+    opacity: 0;
+    transition:
+      opacity 200ms,
+      overlay 200ms allow-discrete,
+      display 200ms allow-discrete;
+  }
+  &[open] {
+    translate: 0 0;
+
+    &::backdrop {
+      opacity: 1;
+    }
+  }
+  @starting-style {
+    &[open] {
+      translate: 0 100%;
+
+      &::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+
+  @media (width >= 40rem) {
+    margin: auto;
+    border-radius: 1.5rem;
+    opacity: 0;
+    translate: 0 2rem;
+
+    &[open] {
+      opacity: 1;
+    }
+    @starting-style {
+      &[open] {
+        opacity: 0;
+        translate: 0 2rem;
+      }
+    }
+  }
+}
+
+/* Moving between pages. Only the content moves, not the bars around it. */
+.page {
+  view-transition-name: page;
+}
+::view-transition-group(*) {
+  animation-duration: 200ms;
+}
+::view-transition-new(page) {
+  animation: rise 200ms ease-out;
+}
+::view-transition-old(page) {
+  animation: 100ms ease-out both reverse rise;
+}
+html:active-view-transition-type(lesson)::view-transition-new(root) {
+  animation: slide-up 300ms ease-out;
+}
+html:active-view-transition-type(lesson)::view-transition-old(root) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  *::backdrop,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }

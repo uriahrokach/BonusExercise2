@@ -1,11 +1,12 @@
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from itertools import groupby
 from uuid import UUID
 
 from pydantic_ai.exceptions import AgentRunError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.agent.outline import (
     OutlineRequest,
@@ -13,7 +14,15 @@ from app.agent.outline import (
     ProposeOutline,
     SourceMaterial,
 )
-from app.db.models import Chunk, Course, Material, MaterialStatus, Phase, PhaseStatus
+from app.db.models import (
+    Chunk,
+    Course,
+    Material,
+    MaterialStatus,
+    Phase,
+    PhaseStatus,
+    phase_materials,
+)
 from app.domain.agent_runs import describe_failure, record_run
 from app.domain.lessons import start_building
 
@@ -21,36 +30,39 @@ logger = logging.getLogger(__name__)
 
 
 async def list_phases(db: AsyncSession, course_id: UUID) -> Sequence[Phase]:
+    """The phases of the course now, including one that is still being built."""
     phases = await db.scalars(
-        select(Phase).where(Phase.course_id == course_id).order_by(Phase.number)
+        select(Phase)
+        .where(Phase.course_id == course_id, Phase.status != PhaseStatus.ARCHIVED)
+        .options(selectinload(Phase.materials))
+        .order_by(Phase.number, Phase.created_at)
     )
     return phases.all()
 
 
-async def list_new_materials(db: AsyncSession, course_id: UUID) -> Sequence[Material]:
-    """Files that were read successfully and aren't part of a phase yet."""
+async def list_ready_materials(
+    db: AsyncSession, course_id: UUID, material_ids: Collection[UUID]
+) -> list[Material]:
     materials = await db.scalars(
         select(Material).where(
             Material.course_id == course_id,
             Material.status == MaterialStatus.READY,
-            Material.phase_id.is_(None),
+            Material.id.in_(material_ids),
         )
     )
-    return materials.all()
+    return list(materials)
 
 
-async def start_phase(
-    db: AsyncSession, course_id: UUID, materials: Sequence[Material]
-) -> Phase:
-    last_number = await db.scalar(
-        select(func.max(Phase.number)).where(Phase.course_id == course_id)
+async def archive_phase(db: AsyncSession, phase: Phase) -> bool:
+    """Take a phase out of the course. Returns False while the AI is planning it."""
+    # The worker holds this lock for as long as the planning takes.
+    unlocked = await db.scalar(
+        select(Phase).where(Phase.id == phase.id).with_for_update(skip_locked=True)
     )
-    phase = Phase(course_id=course_id, number=(last_number or 0) + 1)
-    db.add(phase)
-    await db.flush()
-    for material in materials:
-        material.phase_id = phase.id
-    return phase
+    if not unlocked:
+        return False
+    phase.status = PhaseStatus.ARCHIVED
+    return True
 
 
 async def process_next_phase(db: AsyncSession, propose_outline: ProposeOutline) -> bool:
@@ -81,10 +93,13 @@ async def process_next_phase(db: AsyncSession, propose_outline: ProposeOutline) 
 
 async def build_request(db: AsyncSession, phase: Phase) -> OutlineRequest:
     course = await db.get_one(Course, phase.course_id)
+    used_ids = select(phase_materials.c.material_id).where(
+        phase_materials.c.phase_id == phase.id
+    )
     rows = await db.execute(
         select(Material, Chunk)
         .join(Chunk, Chunk.material_id == Material.id)
-        .where(Material.phase_id == phase.id)
+        .where(Material.id.in_(used_ids))
         .order_by(Material.week, Material.created_at, Material.id, Chunk.position)
     )
     return OutlineRequest(

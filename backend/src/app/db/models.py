@@ -6,11 +6,13 @@ from uuid import UUID, uuid4
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
+    Column,
     DateTime,
     Enum,
     ForeignKey,
     Index,
     String,
+    Table,
     UniqueConstraint,
     Uuid,
     func,
@@ -129,17 +131,41 @@ class PhaseStatus(StrEnum):
     BUILDING = "building"
     PUBLISHED = "published"
     FAILED = "failed"
+    # Replaced or discarded. Kept because the XP learners earned points to it.
+    ARCHIVED = "archived"
+
+
+# A phase shares files with the one that replaces it.
+phase_materials = Table(
+    "phase_materials",
+    Base.metadata,
+    Column("phase_id", ForeignKey("phases.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "material_id",
+        ForeignKey("materials.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    ),
+)
 
 
 class Phase(Base):
-    """A batch of lessons built from one round of uploads.
+    """A part of the course, built from some of its files.
 
     Rows with the drafting status are the worker's queue. Once published, a phase and
-    its lessons never change.
+    its lessons never change. A new phase with the same number replaces it.
     """
 
     __tablename__ = "phases"
-    __table_args__ = (UniqueConstraint("course_id", "number"),)
+    __table_args__ = (
+        Index(
+            "uq_phases_published",
+            "course_id",
+            "number",
+            unique=True,
+            postgresql_where=text("status = 'published'"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     course_id: Mapped[UUID] = mapped_column(
@@ -154,6 +180,8 @@ class Phase(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+    materials: Mapped[list["Material"]] = relationship(secondary=phase_materials)
 
 
 class Unit(Base):
@@ -304,10 +332,6 @@ class Material(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     course_id: Mapped[UUID] = mapped_column(
         ForeignKey("courses.id", ondelete="CASCADE"), index=True
-    )
-    # Set once the file is used in a phase.
-    phase_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("phases.id", ondelete="SET NULL"), index=True
     )
     filename: Mapped[str]
     size_bytes: Mapped[int]

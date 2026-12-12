@@ -5,8 +5,8 @@ import { MathText } from "../components/MathText";
 const STYLES = {
   idle: "border-border bg-surface",
   selected: "border-ink bg-background",
-  right: "border-correct bg-correct-soft text-correct-text",
-  wrong: "border-primary bg-primary-soft",
+  right: "animate-pop border-correct bg-correct-soft text-correct-text",
+  wrong: "animate-shake border-primary bg-primary-soft",
 };
 
 interface OptionButtonProps {

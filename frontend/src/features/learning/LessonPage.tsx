@@ -4,8 +4,11 @@ import { useState } from "react";
 
 import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
+import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { ErrorMessage } from "../../components/ErrorMessage";
+import { LoadingPage } from "../../components/LoadingPage";
 import { MathText } from "../../components/MathText";
+import { ProgressBar } from "../../components/ProgressBar";
 import { Exercise, TYPE_LABELS } from "../../exercises";
 import type { ExerciseResponse } from "../../exercises/types";
 import { useCurrentCourse } from "../courses/queries";
@@ -19,10 +22,10 @@ interface LessonPageProps {
 }
 
 export function LessonPage({ courseId, lessonId }: LessonPageProps) {
-  const { data: run, isError } = useQuery(runQuery(lessonId));
+  const { data: run, isPending, isError } = useQuery(runQuery(lessonId));
 
   return (
-    <div className="mx-auto flex h-dvh max-w-md flex-col bg-surface">
+    <div className="mx-auto flex h-dvh max-w-md flex-col bg-surface md:max-w-2xl">
       {isError && (
         <div className="flex flex-col gap-3 p-5">
           <ErrorMessage>Couldn't open this lesson.</ErrorMessage>
@@ -35,6 +38,7 @@ export function LessonPage({ courseId, lessonId }: LessonPageProps) {
           </Link>
         </div>
       )}
+      {isPending && <LoadingPage />}
       {run && <LessonPlayer courseId={courseId} run={run} />}
     </div>
   );
@@ -57,7 +61,8 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
     mutationFn: () => unwrap(api.POST("/api/v1/runs/{run_id}/finish", { params })),
     onSuccess: () =>
       Promise.all([
-        queryClient.invalidateQueries(pathQuery(courseId)),
+        // Also while the map is closed, so that it opens with the next lesson unlocked.
+        queryClient.invalidateQueries({ ...pathQuery(courseId), refetchType: "all" }),
         queryClient.invalidateQueries(statsQuery),
       ]),
   });
@@ -85,22 +90,24 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
       />
       <main
         dir={isHebrew ? "rtl" : "ltr"}
-        className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 pt-2 pb-5"
+        className="flex flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-5 pt-2 pb-5"
       >
         {!hasReadCard && <ConceptCard run={run} />}
         {hasReadCard && current && (
-          <>
+          <div
+            // A new turn starts without the previous answer, and slides in.
+            key={turn}
+            className="flex animate-slide-in flex-col gap-4 rtl:[--slide-from:-40px]"
+          >
             <p dir="ltr" className="text-xs font-bold tracking-wide text-social uppercase">
               {TYPE_LABELS[current.content.type]}
             </p>
             <Exercise
-              // A new turn starts without the previous answer.
-              key={turn}
               content={current.content}
               onChange={setResponse}
               solution={result?.correct_response ?? null}
             />
-          </>
+          </div>
         )}
       </main>
       {result ? (
@@ -153,17 +160,15 @@ interface LessonHeaderProps {
 function LessonHeader({ courseId, solved, total, isStarted }: LessonHeaderProps) {
   const navigate = useNavigate();
 
-  function close() {
-    if (isStarted && !window.confirm("Leave this lesson? You'll start it again next time.")) return;
-    void navigate({ to: "/courses/$courseId", params: { courseId } });
-  }
+  const [isAsking, setIsAsking] = useState(false);
+  const leave = () => navigate({ to: "/courses/$courseId", params: { courseId } });
 
   return (
     <header className="flex items-center gap-3 px-5 py-3">
       <button
         type="button"
         aria-label="Close lesson"
-        onClick={close}
+        onClick={() => (isStarted ? setIsAsking(true) : leave())}
         className="flex size-11 items-center justify-center text-muted"
       >
         <svg
@@ -177,15 +182,19 @@ function LessonHeader({ courseId, solved, total, isStarted }: LessonHeaderProps)
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>
-      <progress
-        aria-label="Lesson progress"
-        value={solved}
-        max={total}
-        className="h-3.5 flex-1 appearance-none overflow-hidden rounded-full bg-border [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary"
-      />
+      <ProgressBar label="Lesson progress" value={solved} max={total} />
       <span className="text-sm font-semibold text-muted">
         {solved}/{total}
       </span>
+      {isAsking && (
+        <ConfirmSheet
+          title="Leave this lesson?"
+          text="You'll start it from the beginning next time."
+          confirmLabel="Leave"
+          onConfirm={leave}
+          onClose={() => setIsAsking(false)}
+        />
+      )}
     </header>
   );
 }

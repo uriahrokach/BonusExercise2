@@ -10,16 +10,20 @@ import {
 import { meQuery } from "./api/me";
 import { AppShell } from "./components/AppShell";
 import { LoadFailedPage } from "./components/LoadFailedPage";
+import { LoadingPage } from "./components/LoadingPage";
 import { LoginPage } from "./components/LoginPage";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PlaceholderPage } from "./components/PlaceholderPage";
 import { CoursePage } from "./features/courses/CoursePage";
 import { CoursesPage } from "./features/courses/CoursesPage";
 import { JoinPage } from "./features/courses/JoinPage";
-import { coursesQuery } from "./features/courses/queries";
+import { type Course, coursesQuery } from "./features/courses/queries";
 import { LearnPage } from "./features/learning/LearnPage";
 import { LessonPage } from "./features/learning/LessonPage";
+import { pathQuery, statsQuery } from "./features/learning/queries";
+import { materialsQuery } from "./features/materials/materials";
 import { PhasePage } from "./features/phases/PhasePage";
+import { phasesQuery } from "./features/phases/phases";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   notFoundComponent: NotFoundPage,
@@ -79,7 +83,11 @@ const joinRoute = createRoute({
 const courseRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/courses/$courseId",
-  loader: ({ context }) => context.queryClient.ensureQueryData(coursesQuery),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(coursesQuery),
+      context.queryClient.ensureQueryData(statsQuery),
+    ]),
   component: AppShell,
 });
 
@@ -110,6 +118,8 @@ const routeTree = rootRoute.addChildren([
       createRoute({
         getParentRoute: () => courseRoute,
         path: "/",
+        loader: ({ context, params }) =>
+          context.queryClient.ensureQueryData(pathQuery(params.courseId)),
         component: () => <LearnPage {...courseRoute.useParams()} />,
       }),
       createRoute({
@@ -130,6 +140,14 @@ const routeTree = rootRoute.addChildren([
       createRoute({
         getParentRoute: () => courseRoute,
         path: "/course",
+        loader: async ({ context: { queryClient }, params: { courseId } }) => {
+          const courses = await queryClient.ensureQueryData(coursesQuery);
+          if (courses.find((course: Course) => course.id === courseId)?.role !== "owner") return;
+          await Promise.all([
+            queryClient.ensureQueryData(materialsQuery(courseId)),
+            queryClient.ensureQueryData(phasesQuery(courseId)),
+          ]);
+        },
         component: CoursePage,
       }),
       phaseRoute,
@@ -142,6 +160,13 @@ export function buildRouter(queryClient: QueryClient) {
     routeTree,
     context: { queryClient },
     defaultErrorComponent: LoadFailedPage,
+    // Loads a page when its link is touched or pointed at, so it opens at once.
+    defaultPreload: "intent",
+    defaultPendingMs: 200,
+    defaultPendingComponent: LoadingPage,
+    defaultViewTransition: {
+      types: ({ toLocation }) => (toLocation.pathname.includes("/lessons/") ? ["lesson"] : []),
+    },
   });
 }
 

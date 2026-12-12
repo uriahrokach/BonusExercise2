@@ -26,7 +26,7 @@ export function OrderSteps({ content, onChange, solution }: ExerciseProps<"order
           </li>
         )}
         {(solution?.order ?? order).map((step, position) => (
-          <li key={step}>
+          <li key={step} className="animate-pop">
             <OptionButton
               text={content.steps[step] ?? ""}
               badge={<NumberBadge>{position + 1}</NumberBadge>}

@@ -3,7 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.api.deps import (
     CurrentUserDep,
@@ -15,7 +15,7 @@ from app.api.deps import (
 from app.db.models import Material, MaterialKind, MaterialStatus
 from app.db.session import SessionDep
 from app.domain.extraction import EXTRACTORS, get_extension
-from app.domain.materials import list_materials
+from app.domain.materials import find_phase_numbers, list_materials
 
 MAX_FILE_BYTES = 50 * 1024 * 1024
 
@@ -36,15 +36,14 @@ class MaterialInput(BaseModel):
 
 
 class MaterialOutput(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: UUID
     filename: str
     kind: MaterialKind
     week: int
     status: MaterialStatus
     error: str | None
-    phase_id: UUID | None
+    # The phase that uses the file.
+    phase_number: int | None
 
 
 class Upload(BaseModel):
@@ -66,9 +65,22 @@ async def get_editable_material(
 EditableMaterialDep = Annotated[Material, Depends(get_editable_material)]
 
 
-@router.get("/courses/{course_id}/materials", response_model=list[MaterialOutput])
-async def get_materials(db: SessionDep, editor: EditorDep) -> list[Material]:
-    return list(await list_materials(db, editor.course_id))
+@router.get("/courses/{course_id}/materials")
+async def get_materials(db: SessionDep, editor: EditorDep) -> list[MaterialOutput]:
+    materials = await list_materials(db, editor.course_id)
+    phase_numbers = await find_phase_numbers(db, [item.id for item in materials])
+    return [
+        MaterialOutput(
+            id=material.id,
+            filename=material.filename,
+            kind=material.kind,
+            week=material.week,
+            status=material.status,
+            error=material.error,
+            phase_number=phase_numbers.get(material.id),
+        )
+        for material in materials
+    ]
 
 
 @router.post("/courses/{course_id}/materials", status_code=201)
@@ -98,7 +110,7 @@ async def complete_upload(
 async def delete_material(
     db: SessionDep, storage: StorageDep, material: EditableMaterialDep
 ) -> None:
-    if material.phase_id:
+    if await find_phase_numbers(db, [material.id]):
         raise HTTPException(409, "This file is used in a phase")
     await db.delete(material)
     await db.commit()

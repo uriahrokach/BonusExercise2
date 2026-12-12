@@ -12,7 +12,7 @@ from app.agent.result import AgentResult
 from app.config import Settings
 from app.db.models import Exercise, Lesson, Unit
 from app.storage import Storage
-from helpers import PDF, run_worker, upload
+from helpers import PDF, request_phase, run_worker, upload
 
 
 @pytest.fixture
@@ -20,7 +20,7 @@ def phase(client: TestClient, course: str, settings: Settings, storage: Storage)
     """The ID of a phase whose two lessons are still to be written."""
     upload(client, course, "week4.pdf", PDF)
     run_worker(settings, storage)
-    return client.post(f"{course}/phases").json()["id"]
+    return request_phase(client, course).json()["id"]
 
 
 def load_exercises(database_url: str, phase_id: str) -> list[Exercise]:

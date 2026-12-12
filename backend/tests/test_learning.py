@@ -7,7 +7,16 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.domain.learning import count_streak
 from app.storage import Storage
-from helpers import PDF, FakeGoogle, join, run_sql, run_worker, sign_in_as, upload
+from helpers import (
+    PDF,
+    FakeGoogle,
+    join,
+    request_phase,
+    run_sql,
+    run_worker,
+    sign_in_as,
+    upload,
+)
 
 STATS = "/api/v1/me/stats"
 WRONG = {
@@ -26,7 +35,7 @@ def lessons(
     """The addresses of two published lessons, in order."""
     upload(client, course, "week4.pdf", PDF)
     run_worker(settings, storage)
-    client.post(f"{course}/phases")
+    request_phase(client, course)
     run_worker(settings, storage)
     [unit] = client.get(f"{course}/path").json()
     return [f"/api/v1/lessons/{lesson['id']}" for lesson in unit["lessons"]]

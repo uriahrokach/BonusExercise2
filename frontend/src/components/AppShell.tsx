@@ -2,7 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 
 import { useCurrentCourse } from "../features/courses/queries";
 import { StatsBar } from "../features/learning/StatsBar";
-import { BottomNav } from "./BottomNav";
+import { MainNav } from "./MainNav";
 import { NotFoundPage } from "./NotFoundPage";
 
 export function AppShell() {
@@ -10,7 +10,7 @@ export function AppShell() {
   if (!course) return <NotFoundPage />;
 
   return (
-    <div className="mx-auto flex h-dvh max-w-md flex-col">
+    <div className="mx-auto flex h-dvh max-w-md flex-col md:max-w-4xl">
       <header className="flex items-center justify-between gap-3 border-b border-border bg-surface px-5 py-2">
         <Link
           to="/courses"
@@ -33,10 +33,12 @@ export function AppShell() {
         </Link>
         <StatsBar />
       </header>
-      <main className="flex-1 overflow-y-auto p-5">
-        <Outlet />
-      </main>
-      <BottomNav courseId={course.id} />
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row-reverse">
+        <main className="page flex-1 overflow-y-auto p-5 md:px-10">
+          <Outlet />
+        </main>
+        <MainNav courseId={course.id} />
+      </div>
     </div>
   );
 }

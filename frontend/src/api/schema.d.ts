@@ -362,7 +362,7 @@ export interface paths {
         post?: never;
         /**
          * Discard Phase
-         * @description Delete a phase. Its files stay and can go into the next one.
+         * @description Take a phase out of the course. Its files stay and can be used again.
          */
         delete: operations["discard_phase_api_v1_phases__phase_id__delete"];
         options?: never;
@@ -614,8 +614,8 @@ export interface components {
             status: components["schemas"]["MaterialStatus"];
             /** Error */
             error: string | null;
-            /** Phase Id */
-            phase_id: string | null;
+            /** Phase Number */
+            phase_number: number | null;
         };
         /**
          * MaterialStatus
@@ -726,6 +726,13 @@ export interface components {
             /** Lessons */
             lessons: components["schemas"]["PathLesson"][];
         };
+        /** PhaseInput */
+        PhaseInput: {
+            /** Material Ids */
+            material_ids: string[];
+            /** Replaces */
+            replaces?: string | null;
+        };
         /** PhaseOutput */
         PhaseOutput: {
             /**
@@ -738,6 +745,8 @@ export interface components {
             status: components["schemas"]["PhaseStatus"];
             /** Error */
             error: string | null;
+            /** Material Ids */
+            material_ids: string[];
             /** Units */
             units: components["schemas"]["UnitOutput"][];
             progress: components["schemas"]["ProgressOutput"];
@@ -746,7 +755,7 @@ export interface components {
          * PhaseStatus
          * @enum {string}
          */
-        PhaseStatus: "drafting" | "building" | "published" | "failed";
+        PhaseStatus: "drafting" | "building" | "published" | "failed" | "archived";
         /** ProgressOutput */
         ProgressOutput: {
             /** Lessons */
@@ -1603,7 +1612,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhaseInput"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {

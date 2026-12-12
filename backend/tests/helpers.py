@@ -107,6 +107,21 @@ def upload(client: TestClient, course: str, filename: str, content: bytes) -> st
     return started["material_id"]
 
 
+def request_phase(
+    client: TestClient, course: str, replaces: str | None = None
+) -> httpx2.Response:
+    """Ask for lessons from all files that aren't used in another phase."""
+    phases = client.get(f"{course}/phases").json()
+    reused = [i for p in phases if p["id"] == replaces for i in p["material_ids"]]
+    new = [
+        material["id"]
+        for material in client.get(f"{course}/materials").json()
+        if material["status"] == "ready" and material["phase_number"] is None
+    ]
+    data = {"material_ids": new + reused, "replaces": replaces}
+    return client.post(f"{course}/phases", json=data)
+
+
 def fake_embed(text: str) -> list[float]:
     """Stands in for the real model, which is a 2.3 GB download."""
     return [float(len(text))] * EMBEDDING_DIMENSIONS

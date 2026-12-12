@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useState } from "react";
 
 import { ErrorMessage } from "../../components/ErrorMessage";
-import { FIELD_STYLE } from "../../components/fieldStyle";
+import { Select } from "../../components/Select";
 import {
   ACCEPTED_FILES,
   KIND_LABELS,
@@ -12,7 +12,14 @@ import {
   uploadMaterial,
 } from "./materials";
 
-const WEEKS = Array.from({ length: 30 }, (_, index) => index + 1);
+const KINDS = (Object.keys(KIND_LABELS) as MaterialKind[]).map((kind) => ({
+  value: kind,
+  label: KIND_LABELS[kind],
+}));
+const WEEKS = Array.from({ length: 30 }, (_, index) => ({
+  value: index + 1,
+  label: `Week ${index + 1}`,
+}));
 
 export function UploadForm({ courseId }: { courseId: string }) {
   const queryClient = useQueryClient();
@@ -43,32 +50,14 @@ export function UploadForm({ courseId }: { courseId: string }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
-        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+        <div className="flex flex-col gap-1.5 text-sm font-semibold">
           Type
-          <select
-            value={kind}
-            onChange={(event) => setKind(event.target.value as MaterialKind)}
-            className={FIELD_STYLE}
-          >
-            {Object.entries(KIND_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          <Select label="Type" value={kind} options={KINDS} onChange={setKind} />
+        </div>
+        <div className="flex flex-col gap-1.5 text-sm font-semibold">
           Week
-          <select
-            value={week}
-            onChange={(event) => setWeek(Number(event.target.value))}
-            className={FIELD_STYLE}
-          >
-            {WEEKS.map((number) => (
-              <option key={number}>{number}</option>
-            ))}
-          </select>
-        </label>
+          <Select label="Week" value={week} options={WEEKS} onChange={setWeek} />
+        </div>
       </div>
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <label

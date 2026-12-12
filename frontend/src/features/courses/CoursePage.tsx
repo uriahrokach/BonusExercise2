@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { api, unwrap } from "../../api/client";
-import { Button } from "../../components/Button";
+import { ConfirmButton } from "../../components/ConfirmButton";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { MaterialsSection } from "../materials/MaterialsSection";
 import { PhasesSection } from "../phases/PhasesSection";
@@ -85,16 +85,18 @@ function LeaveCourse({ courseId }: { courseId: string }) {
     },
   });
 
-  function confirmAndLeave() {
-    if (window.confirm("Leave this course? You'll need a new invite to come back.")) mutate();
-  }
-
   return (
     <>
       {isError && <ErrorMessage>Couldn't leave the course. Try again.</ErrorMessage>}
-      <Button variant="secondary" disabled={isPending} onClick={confirmAndLeave}>
+      <ConfirmButton
+        title="Leave this course?"
+        text="You'll need a new invite to come back."
+        confirmLabel="Leave"
+        disabled={isPending}
+        onConfirm={() => mutate()}
+      >
         Leave course
-      </Button>
+      </ConfirmButton>
     </>
   );
 }

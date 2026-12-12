@@ -2,11 +2,12 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUserDep, OwnerDep, get_membership, get_owner_membership
-from app.db.models import LessonStatus, Phase, PhaseStatus
+from app.db.models import Course, LessonStatus, Phase, PhaseStatus
 from app.db.session import SessionDep
 from app.domain import lessons, phases
 
@@ -36,33 +37,34 @@ class ProgressOutput(BaseModel):
     cost_usd: float
 
 
+class PhaseInput(BaseModel):
+    material_ids: Annotated[set[UUID], Field(min_length=1)]
+    # The published phase that the new one takes the place of, once it is ready.
+    replaces: UUID | None = None
+
+
 class PhaseOutput(BaseModel):
     id: UUID
     number: int
     status: PhaseStatus
     error: str | None
+    material_ids: list[UUID]
     # Empty until the worker has planned the lessons.
     units: list[UnitOutput]
     progress: ProgressOutput
 
 
-async def get_failed_phase(
+async def get_owned_phase(
     phase_id: UUID, db: SessionDep, user: CurrentUserDep
 ) -> Phase:
-    """A phase that stopped. Others are being worked on or are already published."""
-    phase = await db.get(Phase, phase_id)
-    if not phase:
+    phase = await db.get(Phase, phase_id, options=[selectinload(Phase.materials)])
+    if not phase or phase.status == PhaseStatus.ARCHIVED:
         raise HTTPException(404, "Phase not found")
     await get_owner_membership(await get_membership(phase.course_id, db, user))
-    # Checked before locking too, because the worker can hold its lock for minutes.
-    if phase.status == PhaseStatus.FAILED:
-        await db.refresh(phase, with_for_update=True)
-    if phase.status != PhaseStatus.FAILED:
-        raise HTTPException(409, "This phase can't be changed now")
     return phase
 
 
-FailedPhaseDep = Annotated[Phase, Depends(get_failed_phase)]
+OwnedPhaseDep = Annotated[Phase, Depends(get_owned_phase)]
 
 
 @router.get("/courses/{course_id}/phases")
@@ -72,29 +74,51 @@ async def get_phases(db: SessionDep, owner: OwnerDep) -> list[PhaseOutput]:
 
 
 @router.post("/courses/{course_id}/phases", status_code=201)
-async def start_phase(db: SessionDep, owner: OwnerDep) -> PhaseOutput:
+async def start_phase(data: PhaseInput, db: SessionDep, owner: OwnerDep) -> PhaseOutput:
+    # One at a time per course, so that two phases can't be started together.
+    await db.get_one(Course, owner.course_id, with_for_update=True)
     existing = await phases.list_phases(db, owner.course_id)
     if any(phase.status != PhaseStatus.PUBLISHED for phase in existing):
         raise HTTPException(409, "Finish or discard the current phase first")
-    materials = await phases.list_new_materials(db, owner.course_id)
-    if not materials:
-        raise HTTPException(409, "There is no new material")
-    phase = await phases.start_phase(db, owner.course_id, materials)
+    others = [phase for phase in existing if phase.id != data.replaces]
+    if data.replaces and len(others) == len(existing):
+        raise HTTPException(409, "The phase to replace is no longer in the course")
+    materials = await phases.list_ready_materials(
+        db, owner.course_id, data.material_ids
+    )
+    used_elsewhere = {material.id for phase in others for material in phase.materials}
+    if len(materials) != len(data.material_ids) or used_elsewhere & data.material_ids:
+        raise HTTPException(409, "Some of the files can't be used")
+
+    replaced = next((phase for phase in existing if phase.id == data.replaces), None)
+    last_number = max((phase.number for phase in existing), default=0)
+    phase = Phase(
+        course_id=owner.course_id,
+        number=replaced.number if replaced else last_number + 1,
+        materials=materials,
+    )
+    db.add(phase)
     await db.commit()
     return await to_output(db, phase)
 
 
 @router.post("/phases/{phase_id}/retry")
-async def retry_phase(db: SessionDep, phase: FailedPhaseDep) -> PhaseOutput:
+async def retry_phase(db: SessionDep, phase: OwnedPhaseDep) -> PhaseOutput:
+    # Checked before locking too, because the worker can hold its lock for minutes.
+    if phase.status == PhaseStatus.FAILED:
+        await db.refresh(phase, with_for_update=True)
+    if phase.status != PhaseStatus.FAILED:
+        raise HTTPException(409, "Only a phase that stopped can be tried again")
     await lessons.retry_phase(db, phase)
     await db.commit()
     return await to_output(db, phase)
 
 
 @router.delete("/phases/{phase_id}", status_code=204)
-async def discard_phase(db: SessionDep, phase: FailedPhaseDep) -> None:
-    """Delete a phase. Its files stay and can go into the next one."""
-    await db.delete(phase)
+async def discard_phase(db: SessionDep, phase: OwnedPhaseDep) -> None:
+    """Take a phase out of the course. Its files stay and can be used again."""
+    if not await phases.archive_phase(db, phase):
+        raise HTTPException(409, "The AI is planning this phase. Try again in a minute")
     await db.commit()
 
 
@@ -105,6 +129,7 @@ async def to_output(db: AsyncSession, phase: Phase) -> PhaseOutput:
             "number": phase.number,
             "status": phase.status,
             "error": phase.error,
+            "material_ids": [material.id for material in phase.materials],
             "units": await lessons.list_units(db, phase.id),
             "progress": await lessons.get_progress(db, phase.id),
         }

@@ -106,7 +106,10 @@ async def process_next_lesson(db: AsyncSession, write_lesson: WriteLesson) -> bo
         .join(Lesson.unit)
         .join(Unit.phase)
         .options(contains_eager(Lesson.unit).contains_eager(Unit.phase))
-        .where(Lesson.status == LessonStatus.WAITING)
+        .where(
+            Lesson.status == LessonStatus.WAITING,
+            Phase.status == PhaseStatus.BUILDING,
+        )
         .order_by(Phase.created_at, Unit.position, Lesson.position)
         .limit(1)
         .with_for_update(skip_locked=True, of=Lesson)
@@ -132,8 +135,10 @@ async def process_next_lesson(db: AsyncSession, write_lesson: WriteLesson) -> bo
 
     # Locked so that two workers can't both miss that theirs was the last lesson.
     await db.refresh(phase, with_for_update=True)
-    phase.error = error or phase.error
-    await finish_phase_if_done(db, phase)
+    # The owner may have discarded it in the meantime.
+    if phase.status == PhaseStatus.BUILDING:
+        phase.error = error or phase.error
+        await finish_phase_if_done(db, phase)
     await db.commit()
     return True
 
@@ -192,5 +197,17 @@ async def finish_phase_if_done(db: AsyncSession, phase: Phase) -> None:
     ).all()
     if LessonStatus.WAITING in statuses:
         return
-    has_failed = LessonStatus.FAILED in statuses
-    phase.status = PhaseStatus.FAILED if has_failed else PhaseStatus.PUBLISHED
+    if LessonStatus.FAILED in statuses:
+        phase.status = PhaseStatus.FAILED
+        return
+    # The phase this one replaces, if any. Learners had it until now.
+    await db.execute(
+        update(Phase)
+        .where(
+            Phase.course_id == phase.course_id,
+            Phase.number == phase.number,
+            Phase.status == PhaseStatus.PUBLISHED,
+        )
+        .values(status=PhaseStatus.ARCHIVED)
+    )
+    phase.status = PhaseStatus.PUBLISHED

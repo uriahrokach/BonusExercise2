@@ -83,7 +83,7 @@ function scrollIntoView(element: HTMLElement | null) {
 
 function NextLessonCard({ lesson }: { lesson: PathLesson }) {
   return (
-    <div className="rounded-xl border border-border bg-surface px-4 py-2.5 text-center">
+    <div className="animate-rise rounded-xl border border-border bg-surface px-4 py-2.5 text-center">
       <p dir="auto" className="text-sm font-semibold">
         <MathText>{lesson.goal}</MathText>
       </p>
@@ -93,8 +93,8 @@ function NextLessonCard({ lesson }: { lesson: PathLesson }) {
 }
 
 const NODE_STYLES = {
-  done: "size-16 bg-correct text-surface",
-  open: "size-20 bg-primary text-surface outline-4 outline-offset-4 outline-primary-soft",
+  done: "size-16 bg-correct text-surface shadow-[0_5px] shadow-correct-text",
+  open: "size-20 animate-ring bg-primary text-surface shadow-[0_6px] shadow-primary-shadow outline-4 outline-offset-4 outline-primary-soft",
   locked: "size-16 bg-border text-muted",
 };
 

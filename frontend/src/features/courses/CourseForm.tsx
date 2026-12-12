@@ -1,8 +1,14 @@
-import type { FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 
 import { Button } from "../../components/Button";
 import { FIELD_STYLE } from "../../components/fieldStyle";
+import { Select } from "../../components/Select";
 import type { CourseInput } from "./queries";
+
+const LANGUAGES: { value: CourseInput["language"]; label: string }[] = [
+  { value: "en", label: "English" },
+  { value: "he", label: "Hebrew" },
+];
 
 interface CourseFormProps {
   initial?: CourseInput;
@@ -12,12 +18,15 @@ interface CourseFormProps {
 }
 
 export function CourseForm({ initial, submitLabel, isPending, onSubmit }: CourseFormProps) {
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [language, setLanguage] = useState(initial?.language ?? "en");
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     onSubmit({
-      title: String(form.get("title")),
-      language: form.get("language") as CourseInput["language"],
+      title,
+      language,
       instructions: String(form.get("instructions")),
     });
   }
@@ -27,24 +36,23 @@ export function CourseForm({ initial, submitLabel, isPending, onSubmit }: Course
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Course name
         <input
-          name="title"
-          required
-          // Rejects names made only of spaces, as the server does.
-          pattern=".*\S.*"
           maxLength={100}
           dir="auto"
-          defaultValue={initial?.title}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
           placeholder="Linear Algebra 1"
           className={FIELD_STYLE}
         />
       </label>
-      <label className="flex flex-col gap-1.5 text-sm font-semibold">
+      <div className="flex flex-col gap-1.5 text-sm font-semibold">
         Language of the material
-        <select name="language" defaultValue={initial?.language ?? "en"} className={FIELD_STYLE}>
-          <option value="en">English</option>
-          <option value="he">Hebrew</option>
-        </select>
-      </label>
+        <Select
+          label="Language of the material"
+          value={language}
+          options={LANGUAGES}
+          onChange={setLanguage}
+        />
+      </div>
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Instructions for the AI (optional)
         <textarea
@@ -57,7 +65,7 @@ export function CourseForm({ initial, submitLabel, isPending, onSubmit }: Course
           className={`py-2 ${FIELD_STYLE}`}
         />
       </label>
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" disabled={isPending || !title.trim()}>
         {submitLabel}
       </Button>
     </form>

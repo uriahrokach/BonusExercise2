@@ -15,7 +15,7 @@ export function AnswerFeedback({ result, isHebrew, onContinue }: AnswerFeedbackP
   return (
     <footer
       role="status"
-      className={`flex max-h-[60dvh] flex-col gap-3 rounded-t-2xl p-5 ${is_correct ? "bg-correct-soft text-correct-text" : "bg-primary-soft"}`}
+      className={`flex max-h-[60dvh] animate-slide-up flex-col gap-3 rounded-t-2xl p-5 ${is_correct ? "bg-correct-soft text-correct-text" : "bg-primary-soft"}`}
     >
       <div className="flex flex-col gap-3 overflow-y-auto">
         <p className="font-heading text-xl font-bold">

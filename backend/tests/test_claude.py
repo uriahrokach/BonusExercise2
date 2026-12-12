@@ -4,11 +4,12 @@ import asyncio
 from uuid import uuid4
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.agent.claude import (
+    MAX_LESSONS,
     LessonDraft,
     LessonIdea,
     OutlineIdea,
@@ -124,6 +125,14 @@ def test_exercise_with_a_wrong_calculation_is_rewritten(expression: str) -> None
     assert "Exercise 1: " in prompts[2]
     assert lesson.exercises[0].draft == right
     assert lesson.exercises[0].problem is None
+
+
+@pytest.mark.parametrize("count", [0, MAX_LESSONS + 1])
+def test_unit_has_a_limited_number_of_lessons(count: int) -> None:
+    lesson = LessonIdea(goal="Goal", concept_tags=["tag"], passages=[1])
+
+    with pytest.raises(ValidationError):
+        UnitIdea(title="Unit", lessons=[lesson] * count)
 
 
 def test_outline_with_unknown_passages_is_sent_back() -> None:

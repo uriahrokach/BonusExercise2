@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai.exceptions import ModelAuthenticationError, ModelOverloadedError
@@ -13,6 +15,7 @@ from helpers import (
     PDF,
     FakeGoogle,
     join,
+    request_phase,
     run_worker,
     sign_in_as,
     start_upload,
@@ -32,7 +35,7 @@ def start_phase(
     """Upload one PDF and ask for its lessons. The worker hasn't run yet."""
     upload(client, course, "week4.pdf", PDF)
     run_worker(settings, storage)
-    response = client.post(f"{course}/phases")
+    response = request_phase(client, course)
     assert response.status_code == 201
     return f"{PHASES}/{response.json()['id']}"
 
@@ -94,12 +97,14 @@ def test_only_new_readable_files_go_into_a_phase(
     start_upload(client, course, "unfinished.txt", 5)
     upload(client, course, "broken.pdf", b"not a pdf")
     run_worker(settings, storage)
-    assert client.post(f"{course}/phases").status_code == 409
-
-    second = start_phase(client, course, settings, storage)
     materials = client.get(f"{course}/materials").json()
-    used = [m["filename"] for m in materials if m["phase_id"] == second.split("/")[-1]]
-    assert used == ["week4.pdf"]
+    numbers = {item["filename"]: item["phase_number"] for item in materials}
+    assert numbers == {"week4.pdf": 1, "unfinished.txt": None, "broken.pdf": None}
+
+    for material in materials:
+        data = {"material_ids": [material["id"]]}
+        assert client.post(f"{course}/phases", json=data).status_code == 409
+    assert client.post(f"{course}/phases", json={"material_ids": []}).status_code == 422
 
 
 def test_only_one_unfinished_phase_at_a_time(
@@ -112,15 +117,14 @@ def test_only_one_unfinished_phase_at_a_time(
     upload(client, course, "more.txt", b"more")
     run_worker(settings, storage)
 
-    assert client.post(f"{course}/phases").status_code == 409
+    assert request_phase(client, course).status_code == 409
 
 
-def test_phase_can_only_be_changed_after_it_fails(
+def test_only_a_failed_phase_can_be_retried(
     client: TestClient, course: str, settings: Settings, storage: Storage
 ) -> None:
     phase = start_phase(client, course, settings, storage)
     for _ in ("drafting", "published"):
-        assert client.delete(phase).status_code == 409
         assert client.post(f"{phase}/retry").status_code == 409
         run_worker(settings, storage)
 
@@ -174,8 +178,92 @@ def test_discarding_a_phase_frees_its_files(
 
     assert client.delete(failed_phase).status_code == 204
     assert client.get(f"{course}/phases").json() == []
-    assert client.get(f"{course}/materials").json()[0]["phase_id"] is None
+    assert client.get(f"{course}/materials").json()[0]["phase_number"] is None
     assert client.delete(address).status_code == 204
+
+
+def test_replacement_takes_over_when_it_is_ready(
+    client: TestClient, course: str, settings: Settings, storage: Storage
+) -> None:
+    old = start_phase(client, course, settings, storage)
+    run_worker(settings, storage)
+    [unit] = client.get(f"{course}/path").json()
+    upload(client, course, "more.txt", b"more")
+    run_worker(settings, storage)
+
+    new = request_phase(client, course, replaces=old.split("/")[-1]).json()
+    assert new["number"] == 1
+    assert len(new["material_ids"]) == 2
+    # Learners keep the old lessons while the new ones are written.
+    assert client.get(f"{course}/path").json() == [unit]
+
+    run_worker(settings, storage)
+    [phase] = client.get(f"{course}/phases").json()
+    assert (phase["id"], phase["status"]) == (new["id"], "published")
+    path = client.get(f"{course}/path").json()
+    assert [item["title"] for item in path] == ["week4.pdf", "more.txt"]
+    assert unit["id"] not in [item["id"] for item in path]
+
+
+def test_discarding_a_replacement_keeps_the_old_phase(
+    client: TestClient, course: str, settings: Settings, storage: Storage
+) -> None:
+    old = start_phase(client, course, settings, storage)
+    run_worker(settings, storage)
+    path = client.get(f"{course}/path").json()
+    new = request_phase(client, course, replaces=old.split("/")[-1]).json()
+
+    assert client.delete(f"{PHASES}/{new['id']}").status_code == 204
+    run_worker(settings, storage)
+
+    assert client.get(f"{course}/path").json() == path
+    assert client.get(f"{course}/materials").json()[0]["phase_number"] == 1
+
+
+def test_phase_discarded_while_it_is_written_stays_discarded(
+    client: TestClient, course: str, settings: Settings, storage: Storage
+) -> None:
+    phase = start_phase(client, course, settings, storage)
+    written = []
+
+    async def discard_and_write(request: LessonRequest) -> AgentResult[WrittenLesson]:
+        written.append(request.goal)
+        assert client.delete(phase).status_code == 204
+        return await fake_agent.write_lesson(request)
+
+    run_worker(settings, storage, write_lesson=discard_and_write)
+
+    assert written == ["Page 1"]
+    assert client.get(f"{course}/phases").json() == []
+    assert client.get(f"{course}/path").json() == []
+
+
+def test_phase_cannot_be_discarded_while_it_is_planned(
+    client: TestClient, course: str, settings: Settings, storage: Storage
+) -> None:
+    phase = start_phase(client, course, settings, storage)
+
+    async def discard_and_propose(request: OutlineRequest) -> AgentResult[Outline]:
+        assert client.delete(phase).status_code == 409
+        return await fake_agent.propose_outline(request)
+
+    run_worker(settings, storage, propose_outline=discard_and_propose)
+
+    assert client.get(f"{course}/phases").json()[0]["status"] == "published"
+
+
+def test_discarding_a_published_phase_removes_its_lessons(
+    client: TestClient, course: str, settings: Settings, storage: Storage
+) -> None:
+    phase = start_phase(client, course, settings, storage)
+    run_worker(settings, storage)
+
+    assert client.delete(phase).status_code == 204
+    assert client.delete(phase).status_code == 404
+    assert client.get(f"{course}/path").json() == []
+
+    replacement = {"material_ids": [str(uuid4())], "replaces": phase.split("/")[-1]}
+    assert client.post(f"{course}/phases", json=replacement).status_code == 409
 
 
 def test_only_the_owner_can_see_and_change_phases(
@@ -183,10 +271,11 @@ def test_only_the_owner_can_see_and_change_phases(
 ) -> None:
     itai = join(client, google, course, "itai")
     client.patch(f"{course}/members/{itai}", json={"role": "editor"})
+    data = {"material_ids": [str(uuid4())]}
 
     for name, status in (("itai", 403), ("dan", 404)):
         sign_in_as(client, google, name)
         assert client.get(f"{course}/phases").status_code == status
-        assert client.post(f"{course}/phases").status_code == status
+        assert client.post(f"{course}/phases", json=data).status_code == status
         assert client.post(f"{failed_phase}/retry").status_code == status
         assert client.delete(failed_phase).status_code == status

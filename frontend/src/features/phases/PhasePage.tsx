@@ -1,10 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
+import { ConfirmButton } from "../../components/ConfirmButton";
 import { ErrorMessage } from "../../components/ErrorMessage";
-import { type Phase, phasesQuery, STATUS_LABELS, type Unit } from "./phases";
+import { ProgressBar } from "../../components/ProgressBar";
+import { materialsQuery } from "../materials/materials";
+import { CreateLessonsSheet } from "./CreateLessonsSheet";
+import { getPhaseName, type Phase, phasesQuery, STATUS_LABELS, type Unit } from "./phases";
 
 interface PhasePageProps {
   courseId: string;
@@ -25,9 +30,9 @@ export function PhasePage({ courseId, phaseId }: PhasePageProps) {
         >
           Back to course
         </Link>
-        {phase && (
+        {phases && phase && (
           <>
-            <h1 className="font-heading text-2xl font-bold">Phase {phase.number}</h1>
+            <h1 className="font-heading text-2xl font-bold">{getPhaseName(phase, phases)}</h1>
             <p role="status" className="text-sm text-muted">
               {STATUS_LABELS[phase.status]}
             </p>
@@ -44,7 +49,7 @@ export function PhasePage({ courseId, phaseId }: PhasePageProps) {
       {phase && <ProgressView progress={phase.progress} />}
       {phases && !phase && <p className="text-sm text-muted">This phase no longer exists.</p>}
       {phase?.units.map((unit, index) => <UnitView key={index} unit={unit} />)}
-      {phase?.status === "failed" && <FailedPhaseActions courseId={courseId} phaseId={phase.id} />}
+      {phases && phase && <PhaseActions courseId={courseId} phase={phase} phases={phases} />}
     </div>
   );
 }
@@ -58,6 +63,11 @@ function ProgressView({ progress }: { progress: Phase["progress"] }) {
         <p>
           {lessons_ready} of {lessons} lessons ready
         </p>
+      )}
+      {lessons_ready < lessons && (
+        <div className="flex">
+          <ProgressBar label="Lessons ready" value={lessons_ready} max={lessons} />
+        </div>
       )}
       {exercises_held_back > 0 && (
         <p>Exercises left out because they failed their checks: {exercises_held_back}</p>
@@ -85,10 +95,16 @@ function UnitView({ unit }: { unit: Unit }) {
   );
 }
 
-function FailedPhaseActions({ courseId, phaseId }: PhasePageProps) {
+interface PhaseActionsProps {
+  courseId: string;
+  phase: Phase;
+  phases: Phase[];
+}
+
+function PhaseActions({ courseId, phase, phases }: PhaseActionsProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const params = { path: { phase_id: phaseId } };
+  const params = { path: { phase_id: phase.id } };
   const retry = useMutation({
     mutationFn: () => unwrap(api.POST("/api/v1/phases/{phase_id}/retry", { params })),
     onSuccess: () => queryClient.invalidateQueries(phasesQuery(courseId)),
@@ -97,34 +113,64 @@ function FailedPhaseActions({ courseId, phaseId }: PhasePageProps) {
     mutationFn: () => unwrap(api.DELETE("/api/v1/phases/{phase_id}", { params })),
     onSuccess: async () => {
       await navigate({ to: "/courses/$courseId/course", params: { courseId } });
-      // Also refreshes the materials, which are free to use again.
+      // Also refreshes the course map, and the files, which are free to use again.
       await queryClient.invalidateQueries({ queryKey: ["courses", courseId] });
     },
   });
   const isPending = retry.isPending || discard.isPending;
-
-  function confirmAndDiscard() {
-    if (window.confirm("Discard this phase and its lessons? Your files are kept.")) {
-      discard.mutate();
-    }
-  }
+  const isPublished = phase.status === "published";
 
   return (
     <div className="flex flex-col gap-3">
-      {(retry.isError || discard.isError) && (
-        <ErrorMessage>That didn't work. Try again.</ErrorMessage>
+      {retry.isError && <ErrorMessage>That didn't work. Try again.</ErrorMessage>}
+      {discard.isError && (
+        <ErrorMessage>
+          Couldn't discard it. If the AI is planning the lessons, try again in a minute.
+        </ErrorMessage>
       )}
-      <Button disabled={isPending} onClick={() => retry.mutate()}>
-        Try again
-      </Button>
-      <button
-        type="button"
+      {phase.status === "failed" && (
+        <Button disabled={isPending} onClick={() => retry.mutate()}>
+          Try again
+        </Button>
+      )}
+      {isPublished && <ReplacePhase courseId={courseId} phase={phase} phases={phases} />}
+      <ConfirmButton
+        title={isPublished ? `Remove phase ${phase.number}?` : "Discard these lessons?"}
+        text={
+          isPublished
+            ? "Its lessons disappear for everyone in the course. Everyone keeps their XP, and your files are kept."
+            : "The AI stops after the lesson it is writing now. Your files and published lessons are kept."
+        }
+        confirmLabel={isPublished ? "Remove" : "Discard"}
         disabled={isPending}
-        onClick={confirmAndDiscard}
-        className="min-h-11 text-sm font-semibold text-primary"
+        onConfirm={() => discard.mutate()}
       >
-        Discard phase
-      </button>
+        {isPublished ? "Remove from the course" : "Discard"}
+      </ConfirmButton>
     </div>
+  );
+}
+
+function ReplacePhase({ courseId, phase, phases }: PhaseActionsProps) {
+  const { data: materials } = useQuery(materialsQuery(courseId));
+  const [isReplacing, setIsReplacing] = useState(false);
+
+  // Only one phase can be built at a time.
+  if (phases.some((other) => other.status !== "published")) return null;
+  return (
+    <>
+      <Button disabled={!materials} onClick={() => setIsReplacing(true)}>
+        Replace these lessons
+      </Button>
+      {materials && isReplacing && (
+        <CreateLessonsSheet
+          courseId={courseId}
+          materials={materials}
+          phases={phases}
+          initialPhase={phase}
+          onClose={() => setIsReplacing(false)}
+        />
+      )}
+    </>
   );
 }

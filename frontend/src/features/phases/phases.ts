@@ -15,7 +15,16 @@ export const STATUS_LABELS: Record<Phase["status"], string> = {
   building: "Writing the lessons…",
   published: "Published",
   failed: "Stopped",
+  archived: "Removed",
 };
+
+/** Two phases share a number while one is being built to replace the other. */
+export function getPhaseName(phase: Phase, phases: Phase[]): string {
+  const isReplacement =
+    phase.status !== "published" &&
+    phases.some((other) => other.status === "published" && other.number === phase.number);
+  return `Phase ${phase.number}${isReplacement ? " (new version)" : ""}`;
+}
 
 export const phasesQuery = (courseId: string) =>
   queryOptions({

@@ -1,8 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap } from "../../api/client";
+import { ConfirmButton } from "../../components/ConfirmButton";
 import { ErrorMessage } from "../../components/ErrorMessage";
+import { Select } from "../../components/Select";
 import { inviteQuery, type Member, membersQuery } from "./queries";
+
+const ROLES: { value: "learner" | "editor"; label: string }[] = [
+  { value: "learner", label: "Learner" },
+  { value: "editor", label: "Editor" },
+];
 
 export function MembersSection({ courseId }: { courseId: string }) {
   const { data: members = [], isError } = useQuery(membersQuery(courseId));
@@ -41,11 +48,6 @@ function MemberRow({ courseId, member }: { courseId: string; member: Member }) {
     },
   });
 
-  function confirmAndRemove() {
-    const question = `Remove ${member.display_name}? This also cancels the current invite link.`;
-    if (window.confirm(question)) remove.mutate();
-  }
-
   return (
     <li className="py-2">
       <div className="flex min-h-11 items-center gap-3 text-sm">
@@ -56,25 +58,23 @@ function MemberRow({ courseId, member }: { courseId: string; member: Member }) {
           <span className="text-muted">Owner</span>
         ) : (
           <>
-            <select
-              aria-label={`Role of ${member.display_name}`}
+            <Select
+              label={`Role of ${member.display_name}`}
               value={member.role}
+              options={ROLES}
               disabled={changeRole.isPending}
-              onChange={(event) => changeRole.mutate(event.target.value as "editor" | "learner")}
-              className="min-h-11 rounded-xl border border-border bg-surface px-2"
-            >
-              <option value="learner">Learner</option>
-              <option value="editor">Editor</option>
-            </select>
-            <button
-              type="button"
+              onChange={changeRole.mutate}
+            />
+            <ConfirmButton
+              title={`Remove ${member.display_name}?`}
+              text="This also cancels the current invite link."
+              confirmLabel="Remove"
               aria-label={`Remove ${member.display_name}`}
               disabled={remove.isPending}
-              onClick={confirmAndRemove}
-              className="min-h-11 font-semibold text-primary"
+              onConfirm={() => remove.mutate()}
             >
               Remove
-            </button>
+            </ConfirmButton>
           </>
         )}
       </div>

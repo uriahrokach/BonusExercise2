@@ -20,11 +20,12 @@ const TABS = [
   },
 ] as const;
 
-export function BottomNav({ courseId }: { courseId: string }) {
+/** At the bottom on a phone, and at the side on a larger screen. */
+export function MainNav({ courseId }: { courseId: string }) {
   return (
     <nav
       aria-label="Main"
-      className="flex justify-around border-t border-border bg-surface px-2 pt-2 pb-5"
+      className="flex justify-around border-t border-border bg-surface px-2 pt-2 pb-5 md:flex-col md:justify-start md:gap-4 md:border-e md:border-t-0 md:px-4 md:pt-6"
     >
       {TABS.map((tab) => (
         <Link
