@@ -52,6 +52,6 @@ Foundations, then the Learning loop (see Roadmap in `docs/SPEC.md`). Build in th
 2. Auth (Google OAuth + magic link), users table, `GET /me`
 3. Courses, memberships, invites
 4. Material upload (presigned URLs) and the extraction + chunking + embedding job
-5. Phase outline generation and owner review (agent interfaces, with a stub implementation until the framework is chosen)
+5. Phase planning: the AI divides new material into units and lessons, guided by the course's optional instructions (no owner review)
 6. Lesson generation + validation for 5 exercise types: multiple choice, true/false + why, match pairs, fill the blank, order the steps
 7. Lesson player, server grading, XP and streaks, course map

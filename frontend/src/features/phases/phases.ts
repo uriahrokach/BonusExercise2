@@ -4,17 +4,14 @@ import { api, unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
 
 export type Phase = components["schemas"]["PhaseOutput"];
-export type Outline = components["schemas"]["Outline"];
-export type UnitPlan = components["schemas"]["UnitPlan"];
-export type LessonPlan = components["schemas"]["LessonPlan"];
+export type Unit = components["schemas"]["UnitOutput"];
 
 // The statuses in which the AI is at work.
 const WORKING: Phase["status"][] = ["drafting", "building"];
 const POLL_MILLISECONDS = 2000;
 
 export const STATUS_LABELS: Record<Phase["status"], string> = {
-  drafting: "Writing the outline…",
-  review: "Ready for your review",
+  drafting: "Planning the lessons…",
   building: "Writing the lessons…",
   published: "Published",
   failed: "Stopped",

@@ -19,14 +19,14 @@ uv run alembic upgrade head
 uv run fastapi dev src/app/main.py
 ```
 
-Worker, which reads uploaded files, indexes them for search and writes phase outlines. It also creates the storage bucket, so start it before uploading. The first start downloads the BGE-M3 model (about 2.3 GB):
+Worker, which reads uploaded files, indexes them for search and writes lessons. It also creates the storage bucket, so start it before uploading. The first start downloads the BGE-M3 model (about 2.3 GB):
 
 ```bash
 cd backend
 uv run python -m app.workers.main
 ```
 
-Writing outlines and lessons uses Claude, which costs money per use. Put a key from the [Claude Console](https://platform.claude.com/settings/keys) in `backend/.env` as `ANTHROPIC_API_KEY`, then restart the worker. Everything else works without it.
+Writing lessons uses Claude, which costs money per use. Put a key from the [Claude Console](https://platform.claude.com/settings/keys) in `backend/.env` as `ANTHROPIC_API_KEY`, then restart the worker. Everything else works without it.
 
 Signing in needs a Google OAuth client. Copy `backend/.env.example` to `backend/.env` and fill it in.
 The client must allow this redirect URI:

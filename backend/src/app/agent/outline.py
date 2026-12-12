@@ -31,7 +31,7 @@ class OutlineRequest(BaseModel):
     course_title: str
     language: str
     # The owner's wishes, such as "the exam focuses on proofs".
-    note: str
+    instructions: str
     materials: list[SourceMaterial]
 
 

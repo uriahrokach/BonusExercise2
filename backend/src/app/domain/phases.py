@@ -8,7 +8,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.outline import (
-    Outline,
     OutlineRequest,
     Passage,
     ProposeOutline,
@@ -16,6 +15,7 @@ from app.agent.outline import (
 )
 from app.db.models import Chunk, Course, Material, MaterialStatus, Phase, PhaseStatus
 from app.domain.agent_runs import describe_failure, record_run
+from app.domain.lessons import start_building
 
 logger = logging.getLogger(__name__)
 
@@ -40,32 +40,17 @@ async def list_new_materials(db: AsyncSession, course_id: UUID) -> Sequence[Mate
 
 
 async def start_phase(
-    db: AsyncSession, course_id: UUID, note: str, materials: Sequence[Material]
+    db: AsyncSession, course_id: UUID, materials: Sequence[Material]
 ) -> Phase:
     last_number = await db.scalar(
         select(func.max(Phase.number)).where(Phase.course_id == course_id)
     )
-    phase = Phase(course_id=course_id, number=(last_number or 0) + 1, note=note)
+    phase = Phase(course_id=course_id, number=(last_number or 0) + 1)
     db.add(phase)
     await db.flush()
     for material in materials:
         material.phase_id = phase.id
     return phase
-
-
-async def uses_only_own_passages(
-    db: AsyncSession, phase_id: UUID, outline: Outline
-) -> bool:
-    own_ids = await db.scalars(
-        select(Chunk.id).join(Material).where(Material.phase_id == phase_id)
-    )
-    used_ids = {
-        chunk_id
-        for unit in outline.units
-        for lesson in unit.lessons
-        for chunk_id in lesson.source_chunk_ids
-    }
-    return used_ids <= set(own_ids)
 
 
 async def process_next_phase(db: AsyncSession, propose_outline: ProposeOutline) -> bool:
@@ -89,8 +74,7 @@ async def process_next_phase(db: AsyncSession, propose_outline: ProposeOutline) 
         phase.error = describe_failure(error)
     else:
         record_run(db, phase, "outline", result)
-        phase.outline = result.output.model_dump(mode="json")
-        phase.status = PhaseStatus.REVIEW
+        await start_building(db, phase, result.output)
     await db.commit()
     return True
 
@@ -106,7 +90,7 @@ async def build_request(db: AsyncSession, phase: Phase) -> OutlineRequest:
     return OutlineRequest(
         course_title=course.title,
         language=course.language,
-        note=phase.note,
+        instructions=course.instructions,
         materials=[
             SourceMaterial(
                 filename=material.filename,

@@ -14,7 +14,7 @@ from app.exercises import AnyExercise
 class LessonRequest(BaseModel):
     course_title: str
     language: str
-    note: str
+    instructions: str
     unit_title: str
     goal: str
     passages: list[Passage]

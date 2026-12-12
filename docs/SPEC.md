@@ -14,7 +14,7 @@ Principles:
 - **Grounded in the material.** Every exercise cites the slide, page or section it came from. No invented content.
 - **Additive courses.** New material adds a phase; it never silently rewrites lessons people already finished.
 - **Social by default, private by choice.** Friends see progress unless you turn it off, per course.
-- **Human in the loop.** The course owner reviews the AI's outline before lessons are generated, and anyone can flag a bad exercise.
+- **Human in the loop.** The course owner can give the AI instructions for the whole course, and anyone can flag a bad exercise.
 
 Out of scope for v1: native mobile apps (the web app is mobile-first and installable as a PWA), paid plans, public course marketplace, live video.
 
@@ -36,18 +36,17 @@ A course is a tree: course → phase → unit → lesson → exercise. Material 
 
 ## Course ingestion and phases
 
-Each upload round creates a new draft phase. The owner reviews its outline, then publishes it; published phases are immutable versions.
+Each upload round creates a new phase, which is published when its lessons are ready; published phases are immutable versions. Every course has the same structure (one unit per week, divided into short lessons), so the owner doesn't review an outline.
 
 **Supported inputs (v1):** PDF (slides, lecture notes, exercise sheets, past exams), DOCX, PPTX, Markdown, images of handwritten notes (OCR / vision model), and pasted text. **Later:** YouTube or Panopto recordings via transcript, Moodle export.
 
 Flow for one update:
 
-1. Owner uploads files and tags them: week number, type (lecture, tirgul, homework, exam), and optional notes ("exam focuses on proofs").
+1. Owner uploads files and tags them: week number, type (lecture, tirgul, homework, exam). The course can have optional instructions for the AI ("exam focuses on proofs"), which apply to every phase.
 2. Files go to object storage; a background job extracts text, formulas (LaTeX), code blocks and figures, then chunks and embeds them.
 3. The agent diffs the new material against existing phases: what is new, what extends an existing unit, what corrects earlier material.
-4. The agent proposes a phase outline: units, lessons per unit, learning goals, concept tags.
-5. Owner edits the outline (rename, reorder, drop, merge, add a note) and approves.
-6. Lessons are generated, validated and published as Phase N.
+4. The agent plans the phase: units, lessons per unit, learning goals, concept tags.
+5. Lessons are generated, validated and published as Phase N.
 
 Versioning rules:
 
@@ -137,7 +136,7 @@ The loop is: short daily lesson → XP and streak → friends see it → weekly 
 
 ```mermaid
 flowchart TD
-  C["Web client (React + Vite, PWA)<br/>course map, lessons, friends, challenges"] -->|REST, WebSocket, SSE| A["FastAPI server<br/>auth, grading, social, phase review"]
+  C["Web client (React + Vite, PWA)<br/>course map, lessons, friends, challenges"] -->|REST, WebSocket, SSE| A["FastAPI server<br/>auth, grading, social, phases"]
   A --> PG[("Postgres 17 + pgvector<br/>data, JSONB exercises, chunks + embeddings, job queue")]
   A --> S3[("Object storage<br/>S3 / R2 / MinIO")]
   A -->|enqueue jobs| W["Background workers<br/>extract, embed, agent, validate, publish, weekly challenge"]
@@ -154,12 +153,11 @@ The pipeline is a fixed graph of steps, not a free-roaming agent: each step has 
 
 ```mermaid
 flowchart LR
-  E[1. Extract] --> CE[2. Chunk and embed] --> D[3. Diff vs. course] --> O[4. Propose outline]
-  O -->|outline ready| R{{5. Owner review}}
-  R -->|approved| G[6. Generate lessons]
-  G --> V[7. Validate]
+  E[1. Extract] --> CE[2. Chunk and embed] --> D[3. Diff vs. course] --> O[4. Plan lessons]
+  O --> G[5. Generate lessons]
+  G --> V[6. Validate]
   V -->|fails, max 2 retries| G
-  V -->|passes| P[8. Publish phase]
+  V -->|passes| P[7. Publish phase]
   V -->|still failing| F[Flag to owner]
 ```
 
@@ -170,7 +168,7 @@ What each step does:
 - **Extract:** PDF and slide text with layout, formulas to LaTeX, code blocks kept verbatim, images captioned by a vision model, handwritten notes by OCR.
 - **Chunk and embed:** split by heading, slide or page (300–800 tokens), store with page numbers so every exercise can cite its source.
 - **Diff vs. course:** retrieve similar chunks from earlier phases; classify each new topic as new, extends an existing unit, or corrects one.
-- **Propose outline:** one structured call per upload round returning units, lessons, goals and concept tags; weighted by tags such as "exam focus".
+- **Plan lessons:** one structured call per upload round returning units, lessons, goals and concept tags; guided by the course's instructions.
 - **Generate lessons:** per lesson, retrieve its chunks, then generate the concept card and exercises against the exercise-type schemas. Uses past exams as style examples.
 - **Validate:** schema check; deterministic answer checks (SymPy for math, numeric recompute, unit tests for code); a grounding check that the answer is supported by the cited chunk; a critic model scoring clarity and difficulty; duplicate detection by embedding.
 - **Publish:** write the phase as an immutable version, record model, prompt version and cost in agent\_runs, notify course members.
@@ -196,11 +194,11 @@ Main tables:
 | users | id, email, display\_name, avatar\_url, timezone, locale | Auth via OAuth (Google) + magic link |
 | friendships | user\_a, user\_b, status, created\_at | Mutual; status = pending, accepted, blocked |
 | privacy\_settings | user\_id, course\_id (nullable), visibility | Course row overrides the global row |
-| courses | id, owner\_id, title, language, forked\_from, settings (jsonb) | settings: hearts on/off, challenge length |
+| courses | id, owner\_id, title, language, instructions, forked\_from, settings (jsonb) | settings: hearts on/off, challenge length |
 | memberships | course\_id, user\_id, role, joined\_at | owner, editor, learner |
 | materials | id, course\_id, phase\_id, storage\_key, kind, week, sha256, status | status tracks extraction |
 | chunks | id, material\_id, text, page, embedding vector(1024), tsv | Hybrid search: vector + full text |
-| phases | id, course\_id, number, status, version, generation\_meta (jsonb) | draft, review, published |
+| phases | id, course\_id, number, status, version, generation\_meta (jsonb) | drafting, building, published, failed |
 | units | id, phase\_id, position, title, summary |  |
 | lessons | id, unit\_id, version, position, goal, status | Immutable once published |
 | exercises | id, lesson\_id, type, payload (jsonb), answer (jsonb), explanation, source\_chunk\_ids, concept\_tags | Answers never sent to client before submit |
@@ -222,7 +220,7 @@ REST under `/api/v1`, JSON, OpenAPI generated by FastAPI and turned into a typed
 | Auth | `POST /auth/magic-link`, `GET /auth/oauth/google/callback`, `POST /auth/logout`, `GET /me` |
 | Courses | `GET/POST /courses`, `GET/PATCH /courses/{id}`, `POST /courses/{id}/fork`, `POST /courses/{id}/invites`, `POST /invites/{token}/accept` |
 | Materials | `POST /courses/{id}/materials` (presigned upload URL), `POST /materials/{id}/complete`, `GET /courses/{id}/materials` |
-| Phases | `POST /courses/{id}/phases` (start a draft from new materials), `GET /phases/{id}/outline`, `PUT /phases/{id}/outline`, `POST /phases/{id}/approve`, `POST /phases/{id}/publish`, `GET /phases/{id}/events` (SSE progress) |
+| Phases | `POST /courses/{id}/phases` (build lessons from new materials), `POST /phases/{id}/retry`, `GET /phases/{id}/events` (SSE progress) |
 | Learning path | `GET /courses/{id}/path` (units, lessons, lock and progress state), `GET /courses/{id}/review` |
 | Lesson runs | `POST /lessons/{id}/runs`, `POST /runs/{id}/answers` (graded server-side), `POST /runs/{id}/finish` |
 | Challenges | `GET /courses/{id}/challenges/current`, `POST /challenges/{id}/start`, `POST /challenges/{id}/answers`, `GET /challenges/{id}/leaderboard` |
@@ -269,7 +267,7 @@ course-app/
 | Phase | Est. weeks (part-time) | Scope | Gate to next phase |
 | --- | --- | --- | --- |
 | Foundations | 1–2 | Repo, CI, auth, DB, uploads, deploy pipeline | — |
-| Learning loop | 3–6 | Extraction + agent, outline review, 5 exercise types, lesson player, XP and streaks | You study one real course week in it |
+| Learning loop | 3–6 | Extraction + agent, 5 exercise types, lesson player, XP and streaks | You study one real course week in it |
 | Friends | 7–9 | Friends, privacy, course invites, feed, leaderboard, weekly challenge | 5 friends use it every week |
 | Depth | 10–13 | Spaced review, flags + auto-fix, code and proof exercises, duels, exam mode, forks | — |
 | Growth | Later | Study rooms, leagues, push alerts, recordings, public profiles | — |

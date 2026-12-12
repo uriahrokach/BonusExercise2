@@ -1,12 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { FormEvent } from "react";
 
 import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { materialsQuery } from "../materials/materials";
-import { NoteField } from "./NoteField";
 import { phasesQuery, STATUS_LABELS } from "./phases";
 
 export function PhasesSection({ courseId }: { courseId: string }) {
@@ -44,11 +42,10 @@ function StartPhase({ courseId }: { courseId: string }) {
   const newFiles = materials.filter((material) => material.status === "ready" && !material.phase_id);
   const isReading = materials.some((material) => material.status === "processing");
   const start = useMutation({
-    mutationFn: (note: string) =>
+    mutationFn: () =>
       unwrap(
         api.POST("/api/v1/courses/{course_id}/phases", {
           params: { path: { course_id: courseId } },
-          body: { note },
         }),
       ),
     onSuccess: async (phase) => {
@@ -60,26 +57,20 @@ function StartPhase({ courseId }: { courseId: string }) {
     },
   });
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    start.mutate(String(new FormData(event.currentTarget).get("note")));
-  }
-
   if (isReading) return <p className="text-sm text-muted">Waiting for your files to be read…</p>;
   if (newFiles.length === 0) {
     return <p className="text-sm text-muted">Add material above to start a new phase.</p>;
   }
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-      <NoteField />
+    <>
       <p className="text-sm text-muted">
-        The text of your files is sent to Anthropic, whose AI (Claude) writes the outline. Each use
-        costs money.
+        The text of your files is sent to Anthropic, whose AI (Claude) writes the lessons. Each use
+        costs money. To guide it, add instructions under Details below first.
       </p>
       {start.isError && <ErrorMessage>Couldn't start the phase. Try again.</ErrorMessage>}
-      <Button type="submit" disabled={start.isPending}>
-        Create outline from {newFiles.length} new {newFiles.length === 1 ? "file" : "files"}
+      <Button disabled={start.isPending} onClick={() => start.mutate()}>
+        Create lessons from {newFiles.length} new {newFiles.length === 1 ? "file" : "files"}
       </Button>
-    </form>
+    </>
   );
 }

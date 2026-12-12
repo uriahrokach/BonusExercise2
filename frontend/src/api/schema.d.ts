@@ -299,40 +299,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/phases/{phase_id}/outline": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Save Outline */
-        put: operations["save_outline_api_v1_phases__phase_id__outline_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/phases/{phase_id}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Approve Phase */
-        post: operations["approve_phase_api_v1_phases__phase_id__approve_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/phases/{phase_id}/retry": {
         parameters: {
             query?: never;
@@ -383,6 +349,11 @@ export interface components {
              * @enum {string}
              */
             language: "en" | "he";
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
         };
         /** CourseOutput */
         CourseOutput: {
@@ -398,6 +369,8 @@ export interface components {
              * @enum {string}
              */
             language: "en" | "he";
+            /** Instructions */
+            instructions: string;
             role: components["schemas"]["Role"];
         };
         /** HTTPValidationError */
@@ -433,15 +406,17 @@ export interface components {
             /** Title */
             title: string;
         };
-        /** LessonPlan */
-        LessonPlan: {
+        /** LessonOutput */
+        LessonOutput: {
             /** Goal */
             goal: string;
-            /** Concept Tags */
-            concept_tags: string[];
-            /** Source Chunk Ids */
-            source_chunk_ids: string[];
+            status: components["schemas"]["LessonStatus"];
         };
+        /**
+         * LessonStatus
+         * @enum {string}
+         */
+        LessonStatus: "waiting" | "ready" | "failed";
         /** MaterialInput */
         MaterialInput: {
             /** Filename */
@@ -509,22 +484,6 @@ export interface components {
             display_name: string;
             role: components["schemas"]["Role"];
         };
-        /** Outline */
-        Outline: {
-            /** Units */
-            units: components["schemas"]["UnitPlan"][];
-        };
-        /** OutlineInput */
-        OutlineInput: {
-            /** Note */
-            note: string;
-            outline: components["schemas"]["Outline"];
-        };
-        /** PhaseInput */
-        PhaseInput: {
-            /** Note */
-            note: string;
-        };
         /** PhaseOutput */
         PhaseOutput: {
             /**
@@ -535,18 +494,17 @@ export interface components {
             /** Number */
             number: number;
             status: components["schemas"]["PhaseStatus"];
-            /** Note */
-            note: string;
-            outline: components["schemas"]["Outline"] | null;
             /** Error */
             error: string | null;
+            /** Units */
+            units: components["schemas"]["UnitOutput"][];
             progress: components["schemas"]["ProgressOutput"];
         };
         /**
          * PhaseStatus
          * @enum {string}
          */
-        PhaseStatus: "drafting" | "review" | "building" | "published" | "failed";
+        PhaseStatus: "drafting" | "building" | "published" | "failed";
         /** ProgressOutput */
         ProgressOutput: {
             /** Lessons */
@@ -571,12 +529,12 @@ export interface components {
              */
             role: "editor" | "learner";
         };
-        /** UnitPlan */
-        UnitPlan: {
+        /** UnitOutput */
+        UnitOutput: {
             /** Title */
             title: string;
             /** Lessons */
-            lessons: components["schemas"]["LessonPlan"][];
+            lessons: components["schemas"]["LessonOutput"][];
         };
         /** Upload */
         Upload: {
@@ -1272,80 +1230,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PhaseInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PhaseOutput"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    save_outline_api_v1_phases__phase_id__outline_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                phase_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OutlineInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PhaseOutput"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    approve_phase_api_v1_phases__phase_id__approve_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                phase_id: string;
-            };
-            cookie?: never;
-        };
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

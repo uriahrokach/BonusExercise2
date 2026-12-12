@@ -76,6 +76,8 @@ class Course(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     title: Mapped[str]
     language: Mapped[str]
+    # The owner's optional wishes for the AI, used for every phase.
+    instructions: Mapped[str] = mapped_column(server_default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -124,7 +126,6 @@ class Invite(Base):
 
 class PhaseStatus(StrEnum):
     DRAFTING = "drafting"
-    REVIEW = "review"
     BUILDING = "building"
     PUBLISHED = "published"
     FAILED = "failed"
@@ -148,10 +149,6 @@ class Phase(Base):
     status: Mapped[PhaseStatus] = mapped_column(
         text_enum(PhaseStatus, "status"), default=PhaseStatus.DRAFTING
     )
-    # The owner's wishes for the AI.
-    note: Mapped[str]
-    # An app.agent.outline.Outline. The owner edits it as a whole until approval.
-    outline: Mapped[dict | None] = mapped_column(JSONB)
     # Why the AI's work failed, worded for the owner.
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(
@@ -171,6 +168,9 @@ class Unit(Base):
     title: Mapped[str]
 
     phase: Mapped[Phase] = relationship()
+    lessons: Mapped[list["Lesson"]] = relationship(
+        back_populates="unit", order_by="Lesson.position"
+    )
 
 
 class LessonStatus(StrEnum):
@@ -197,7 +197,7 @@ class Lesson(Base):
     # The idea shown before the exercises. Missing until the lesson is written.
     concept_card: Mapped[str | None]
 
-    unit: Mapped[Unit] = relationship()
+    unit: Mapped[Unit] = relationship(back_populates="lessons")
 
 
 class Exercise(Base):

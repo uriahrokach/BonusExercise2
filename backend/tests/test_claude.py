@@ -47,7 +47,7 @@ def write(*answers: BaseModel) -> tuple[WrittenLesson, list[str]]:
     request = LessonRequest(
         course_title="הסתברות",
         language="he",
-        note="More proofs",
+        instructions="More proofs",
         unit_title="Week 1",
         goal="Count orders",
         passages=PASSAGES,
@@ -135,7 +135,7 @@ def test_outline_with_unknown_passages_is_sent_back() -> None:
     request = OutlineRequest(
         course_title="Course",
         language="en",
-        note="",
+        instructions="",
         materials=[
             SourceMaterial(
                 filename=f"{passage.page}.pdf",

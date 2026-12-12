@@ -9,10 +9,12 @@ from app.db.models import Course, Membership, Role, User
 
 
 async def create_course(
-    db: AsyncSession, owner: User, title: str, language: str
+    db: AsyncSession, owner: User, title: str, language: str, instructions: str
 ) -> Membership:
     membership = Membership(
-        course=Course(title=title, language=language), user=owner, role=Role.OWNER
+        course=Course(title=title, language=language, instructions=instructions),
+        user=owner,
+        role=Role.OWNER,
     )
     db.add(membership)
     await db.flush()

@@ -1,11 +1,12 @@
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
 from pydantic_ai.exceptions import AgentRunError
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import contains_eager
+from sqlalchemy.orm import contains_eager, selectinload
 
 from app.agent.lesson import LessonRequest, WriteLesson, WrittenLesson
 from app.agent.outline import Outline, Passage
@@ -37,9 +38,8 @@ class Progress:
     cost_usd: float
 
 
-async def start_building(db: AsyncSession, phase: Phase) -> None:
-    """Turn the approved outline into lessons that wait to be written."""
-    outline = Outline.model_validate(phase.outline)
+async def start_building(db: AsyncSession, phase: Phase, outline: Outline) -> None:
+    """Turn an outline into lessons that wait to be written."""
     for unit_position, unit_plan in enumerate(outline.units):
         unit = Unit(phase_id=phase.id, position=unit_position, title=unit_plan.title)
         db.add(unit)
@@ -62,6 +62,16 @@ async def retry_phase(db: AsyncSession, phase: Phase) -> None:
         .returning(Lesson.id)
     )
     phase.status = PhaseStatus.BUILDING if retried.all() else PhaseStatus.DRAFTING
+
+
+async def list_units(db: AsyncSession, phase_id: UUID) -> Sequence[Unit]:
+    units = await db.scalars(
+        select(Unit)
+        .where(Unit.phase_id == phase_id)
+        .options(selectinload(Unit.lessons))
+        .order_by(Unit.position)
+    )
+    return units.all()
 
 
 async def get_progress(db: AsyncSession, phase_id: UUID) -> Progress:
@@ -138,7 +148,7 @@ async def build_request(db: AsyncSession, lesson: Lesson) -> LessonRequest:
     return LessonRequest(
         course_title=course.title,
         language=course.language,
-        note=phase.note,
+        instructions=course.instructions,
         unit_title=lesson.unit.title,
         goal=lesson.goal,
         passages=[

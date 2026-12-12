@@ -1,12 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
 
 import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
 import { ErrorMessage } from "../../components/ErrorMessage";
-import { OutlineEditor } from "./OutlineEditor";
-import { type Outline, type Phase, phasesQuery, STATUS_LABELS } from "./phases";
+import { type Phase, phasesQuery, STATUS_LABELS, type Unit } from "./phases";
 
 interface PhasePageProps {
   courseId: string;
@@ -15,7 +13,6 @@ interface PhasePageProps {
 
 export function PhasePage({ courseId, phaseId }: PhasePageProps) {
   const { data: phases, isError } = useQuery(phasesQuery(courseId));
-  const [isEditing, setIsEditing] = useState(false);
   const phase = phases?.find((item) => item.id === phaseId);
 
   return (
@@ -41,19 +38,8 @@ export function PhasePage({ courseId, phaseId }: PhasePageProps) {
       {phase?.error && <ErrorMessage>{phase.error}</ErrorMessage>}
       {phase && <ProgressView progress={phase.progress} />}
       {phases && !phase && <p className="text-sm text-muted">This phase no longer exists.</p>}
-      {phase?.outline && isEditing && (
-        <OutlineEditor
-          courseId={courseId}
-          phaseId={phase.id}
-          initialOutline={phase.outline}
-          initialNote={phase.note}
-          onClose={() => setIsEditing(false)}
-        />
-      )}
-      {phase?.outline && !isEditing && <OutlineView outline={phase.outline} note={phase.note} />}
-      {phase && !isEditing && (
-        <PhaseActions courseId={courseId} phase={phase} onEdit={() => setIsEditing(true)} />
-      )}
+      {phase?.units.map((unit, index) => <UnitView key={index} unit={unit} />)}
+      {phase?.status === "failed" && <FailedPhaseActions courseId={courseId} phaseId={phase.id} />}
     </div>
   );
 }
@@ -76,49 +62,27 @@ function ProgressView({ progress }: { progress: Phase["progress"] }) {
   );
 }
 
-function OutlineView({ outline, note }: { outline: Outline; note: string }) {
+function UnitView({ unit }: { unit: Unit }) {
   return (
-    <>
-      {outline.units.map((unit, unitIndex) => (
-        <section
-          key={unitIndex}
-          className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-4"
-        >
-          <h2 dir="auto" className="font-semibold">
-            {unit.title}
-          </h2>
-          <ol className="flex flex-col gap-1 text-sm">
-            {unit.lessons.map((lesson, lessonIndex) => (
-              <li key={lessonIndex} dir="auto">
-                {lessonIndex + 1}. {lesson.goal}
-              </li>
-            ))}
-          </ol>
-        </section>
-      ))}
-      {note && (
-        <p className="text-sm text-muted">
-          Note for the AI: <bdi>{note}</bdi>
-        </p>
-      )}
-    </>
+    <section className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-4">
+      <h2 dir="auto" className="font-semibold">
+        {unit.title}
+      </h2>
+      <ol className="flex flex-col gap-1 text-sm">
+        {unit.lessons.map((lesson, index) => (
+          <li key={index} dir="auto">
+            {index + 1}. {lesson.goal}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
-interface PhaseActionsProps {
-  courseId: string;
-  phase: Phase;
-  onEdit: () => void;
-}
-
-function PhaseActions({ courseId, phase, onEdit }: PhaseActionsProps) {
+function FailedPhaseActions({ courseId, phaseId }: PhasePageProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const params = { path: { phase_id: phase.id } };
-  const approve = useMutation({
-    mutationFn: () => unwrap(api.POST("/api/v1/phases/{phase_id}/approve", { params })),
-    onSuccess: () => queryClient.invalidateQueries(phasesQuery(courseId)),
-  });
+  const params = { path: { phase_id: phaseId } };
   const retry = useMutation({
     mutationFn: () => unwrap(api.POST("/api/v1/phases/{phase_id}/retry", { params })),
     onSuccess: () => queryClient.invalidateQueries(phasesQuery(courseId)),
@@ -131,37 +95,22 @@ function PhaseActions({ courseId, phase, onEdit }: PhaseActionsProps) {
       await queryClient.invalidateQueries({ queryKey: ["courses", courseId] });
     },
   });
-  const isPending = approve.isPending || retry.isPending || discard.isPending;
-
-  // The AI is working on it, or it is published and no longer changes.
-  if (phase.status !== "review" && phase.status !== "failed") return null;
+  const isPending = retry.isPending || discard.isPending;
 
   function confirmAndDiscard() {
-    if (window.confirm("Discard this phase and its outline? Your files are kept.")) {
+    if (window.confirm("Discard this phase and its lessons? Your files are kept.")) {
       discard.mutate();
     }
   }
 
   return (
     <div className="flex flex-col gap-3">
-      {(approve.isError || retry.isError || discard.isError) && (
+      {(retry.isError || discard.isError) && (
         <ErrorMessage>That didn't work. Try again.</ErrorMessage>
       )}
-      {phase.status === "review" && (
-        <div className="grid grid-cols-2 gap-3">
-          <Button variant="secondary" disabled={isPending} onClick={onEdit}>
-            Edit outline
-          </Button>
-          <Button disabled={isPending} onClick={() => approve.mutate()}>
-            Approve and build
-          </Button>
-        </div>
-      )}
-      {phase.status === "failed" && (
-        <Button disabled={isPending} onClick={() => retry.mutate()}>
-          Try again
-        </Button>
-      )}
+      <Button disabled={isPending} onClick={() => retry.mutate()}>
+        Try again
+      </Button>
       <button
         type="button"
         disabled={isPending}

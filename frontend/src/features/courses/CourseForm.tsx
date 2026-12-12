@@ -18,6 +18,7 @@ export function CourseForm({ initial, submitLabel, isPending, onSubmit }: Course
     onSubmit({
       title: String(form.get("title")),
       language: form.get("language") as CourseInput["language"],
+      instructions: String(form.get("instructions")),
     });
   }
 
@@ -43,6 +44,18 @@ export function CourseForm({ initial, submitLabel, isPending, onSubmit }: Course
           <option value="en">English</option>
           <option value="he">Hebrew</option>
         </select>
+      </label>
+      <label className="flex flex-col gap-1.5 text-sm font-semibold">
+        Instructions for the AI (optional)
+        <textarea
+          name="instructions"
+          rows={3}
+          maxLength={1000}
+          dir="auto"
+          defaultValue={initial?.instructions}
+          placeholder="The exam focuses on proofs"
+          className={`py-2 ${FIELD_STYLE}`}
+        />
       </label>
       <Button type="submit" disabled={isPending}>
         {submitLabel}

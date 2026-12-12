@@ -15,17 +15,20 @@ Title = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]
 Language = Literal["en", "he"]
+Instructions = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 
 
 class CourseInput(BaseModel):
     title: Title
     language: Language
+    instructions: Instructions = ""
 
 
 class CourseOutput(BaseModel):
     id: UUID
     title: str
     language: Language
+    instructions: str
     # The signed-in user's role in the course.
     role: Role
 
@@ -40,7 +43,9 @@ async def list_courses(db: SessionDep, user: CurrentUserDep) -> list[CourseOutpu
 async def create_course(
     data: CourseInput, db: SessionDep, user: CurrentUserDep
 ) -> CourseOutput:
-    membership = await courses.create_course(db, user, data.title, data.language)
+    membership = await courses.create_course(
+        db, user, data.title, data.language, data.instructions
+    )
     await db.commit()
     return to_output(membership)
 
@@ -51,6 +56,7 @@ async def update_course(
 ) -> CourseOutput:
     membership.course.title = data.title
     membership.course.language = data.language
+    membership.course.instructions = data.instructions
     await db.commit()
     return to_output(membership)
 
@@ -61,6 +67,7 @@ def to_output(membership: Membership) -> CourseOutput:
             "id": membership.course.id,
             "title": membership.course.title,
             "language": membership.course.language,
+            "instructions": membership.course.instructions,
             "role": membership.role,
         }
     )
