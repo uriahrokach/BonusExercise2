@@ -1,0 +1,28 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+
+/* Design tokens from docs/mockups/README.md */
+@theme {
+  --color-background: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-ink: #15161a;
+  --color-muted: #5c5f66;
+  --color-border: #e4e2db;
+  --color-primary: #c2410c;
+  --color-primary-soft: #ffe8dc;
+  --color-primary-shadow: #8a2e08;
+  --color-correct: #15803d;
+  --color-correct-soft: #dcf5e3;
+  --color-correct-text: #14532d;
+  --color-social: #5b3fd6;
+  --color-social-soft: #ece8ff;
+  --color-social-text: #3b2a99;
+  --color-xp: #b45309;
+  --font-sans: "Inter Variable", sans-serif;
+  --font-heading: "Space Grotesk Variable", sans-serif;
+}
+
+body {
+  @apply bg-background font-sans text-ink;
+}

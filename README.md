@@ -1,0 +1,31 @@
+# Course-learning app
+
+Turns university course material into short interactive lessons. See [docs/SPEC.md](docs/SPEC.md).
+
+## Run locally
+
+Needs Docker, [uv](https://docs.astral.sh/uv/) and Node 20.19+.
+
+```bash
+docker compose up -d
+```
+
+Backend, at http://localhost:8000/docs:
+
+```bash
+cd backend
+uv sync
+uv run alembic upgrade head
+uv run fastapi dev src/app/main.py
+```
+
+Frontend, at http://localhost:5173:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+If port 8000 is taken, add `--port 8001` to the `fastapi dev` command and start the frontend with
+`API_URL=http://localhost:8001 npm run dev`.
