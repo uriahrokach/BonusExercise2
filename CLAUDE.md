@@ -55,3 +55,8 @@ Foundations, then the Learning loop (see Roadmap in `docs/SPEC.md`). Build in th
 5. Phase planning: the AI divides new material into units and lessons, guided by the course's optional instructions (no owner review)
 6. Lesson generation + validation for 5 exercise types: multiple choice, true/false + why, match pairs, fill the blank, order the steps
 7. Lesson player, server grading, XP and streaks, course map
+
+Then the Friends phase:
+
+8. Friends (request, accept, remove, block), who sees your progress per course, weekly course leaderboard, activity feed
+9. Weekly challenge

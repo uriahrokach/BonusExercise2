@@ -94,7 +94,7 @@ Accessibility and input: RTL support for Hebrew material from day one, a math ke
 
 Friends are mutual (request + accept); courses are shared by invite link or to friends directly. What others see is controlled per user and per course.
 
-Visibility levels, set globally and overridable per course:
+Visibility levels, set per course (v1 has no global default; a new member starts at "Course members", since courses are for studying together):
 
 | Level | Who sees your activity | What they see |
 | --- | --- | --- |

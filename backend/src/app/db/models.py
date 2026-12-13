@@ -72,6 +72,14 @@ class Role(StrEnum):
     LEARNER = "learner"
 
 
+class Visibility(StrEnum):
+    """Who in a course sees a member's progress, besides the member."""
+
+    PRIVATE = "private"
+    FRIENDS = "friends"
+    COURSE = "course"
+
+
 class Course(Base):
     __tablename__ = "courses"
 
@@ -105,12 +113,52 @@ class Membership(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     role: Mapped[Role] = mapped_column(text_enum(Role, "role"))
+    # Courses are for studying together, so members see each other unless they opt out.
+    visibility: Mapped[Visibility] = mapped_column(
+        text_enum(Visibility, "visibility"), server_default=Visibility.COURSE.value
+    )
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
 
     course: Mapped[Course] = relationship()
     user: Mapped[User] = relationship()
+
+
+class FriendshipStatus(StrEnum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    BLOCKED = "blocked"
+
+
+class Friendship(Base):
+    """What is between two users: a request, a friendship, or a block.
+
+    user_id made the request or the block. A pair has at most one row.
+    """
+
+    __tablename__ = "friendships"
+    __table_args__ = (
+        Index(
+            "uq_friendships_pair",
+            text("least(user_id, other_id)"),
+            text("greatest(user_id, other_id)"),
+            unique=True,
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    other_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    status: Mapped[FriendshipStatus] = mapped_column(
+        text_enum(FriendshipStatus, "friendship_status")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class Invite(Base):

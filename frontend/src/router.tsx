@@ -18,6 +18,7 @@ import { CoursePage } from "./features/courses/CoursePage";
 import { CoursesPage } from "./features/courses/CoursesPage";
 import { JoinPage } from "./features/courses/JoinPage";
 import { type Course, coursesQuery } from "./features/courses/queries";
+import { FriendsPage } from "./features/friends/FriendsPage";
 import { LearnPage } from "./features/learning/LearnPage";
 import { LessonFailedPage, LessonPage } from "./features/learning/LessonPage";
 import { pathQuery, startRun, statsQuery } from "./features/learning/queries";
@@ -147,7 +148,7 @@ const routeTree = rootRoute.addChildren([
       createRoute({
         getParentRoute: () => courseRoute,
         path: "/friends",
-        component: () => <PlaceholderPage title="Friends" />,
+        component: () => <FriendsPage {...courseRoute.useParams()} />,
       }),
       createRoute({
         getParentRoute: () => courseRoute,

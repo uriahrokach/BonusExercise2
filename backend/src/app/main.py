@@ -14,6 +14,7 @@ from app.api import (
     me,
     members,
     phases,
+    social,
 )
 from app.config import Settings
 from app.storage import Storage
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         materials,
         phases,
         learning,
+        social,
     ):
         app.include_router(area.router, prefix="/api/v1")
     return app
