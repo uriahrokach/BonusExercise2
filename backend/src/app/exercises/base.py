@@ -54,6 +54,10 @@ class ExerciseResponse(BaseModel):
     def is_correct(self, answer: dict) -> bool:
         return self == self.from_answer(answer)
 
+    def is_misspelled(self, answer: dict) -> bool:
+        """Whether a correct response has a small typo, which learners should see."""
+        return False
+
 
 def shuffle(items: list[str]) -> list[str]:
     return random.sample(items, len(items))

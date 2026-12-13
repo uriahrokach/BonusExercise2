@@ -12,13 +12,19 @@ import type { Phase } from "./phases";
 interface FeedbackSheetProps {
   courseId: string;
   phase: Phase;
+  initialFeedback?: string;
   onClose: () => void;
 }
 
-export function FeedbackSheet({ courseId, phase, onClose }: FeedbackSheetProps) {
+export function FeedbackSheet({
+  courseId,
+  phase,
+  initialFeedback = "",
+  onClose,
+}: FeedbackSheetProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState(initialFeedback);
   const send = useMutation({
     mutationFn: () =>
       unwrap(

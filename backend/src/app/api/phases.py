@@ -44,6 +44,13 @@ class PhaseInput(BaseModel):
     replaces: UUID | None = None
 
 
+class ClaimOutput(BaseModel):
+    lesson_goal: str
+    question: str
+    response: str
+    accepted: list[str]
+
+
 class FeedbackInput(BaseModel):
     feedback: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
@@ -59,6 +66,8 @@ class PhaseOutput(BaseModel):
     feedback: str
     changes: str | None
     material_ids: list[UUID]
+    # Typed answers that learners say were wrongly rejected.
+    claims: list[ClaimOutput]
     # Empty until the worker has planned the lessons.
     units: list[UnitOutput]
     progress: ProgressOutput
@@ -168,5 +177,14 @@ async def to_output(db: AsyncSession, phase: Phase) -> PhaseOutput:
             "material_ids": [material.id for material in phase.materials],
             "units": await lessons.list_units(db, phase.id),
             "progress": await lessons.get_progress(db, phase.id),
+            "claims": [
+                {
+                    "lesson_goal": lesson.goal,
+                    "question": exercise.payload["text"],
+                    "response": attempt.response["text"],
+                    "accepted": exercise.answer["accepted"],
+                }
+                for attempt, exercise, lesson in await lessons.list_claims(db, phase.id)
+            ],
         }
     )

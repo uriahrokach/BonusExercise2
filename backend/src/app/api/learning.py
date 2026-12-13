@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUserDep, MembershipDep, get_membership
-from app.db.models import Attempt, Exercise, Lesson, LessonRun, Unit
+from app.db.models import Attempt, Claim, Exercise, Lesson, LessonRun, Unit
 from app.db.session import SessionDep
 from app.domain import learning
 from app.exercises import AnyPayload, AnyResponse
@@ -55,7 +55,10 @@ class Source(BaseModel):
 
 
 class AnswerResult(BaseModel):
+    attempt_id: UUID
     is_correct: bool
+    # Correct, but the right spelling is in correct_response.
+    is_misspelled: bool
     correct_response: AnyResponse
     explanation: str
     sources: list[Source]
@@ -161,18 +164,19 @@ async def submit_answer(
         raise HTTPException(422, "The response is for another type of exercise")
 
     is_correct = data.response.is_correct(exercise.answer)
-    db.add(
-        Attempt(
-            run_id=run.id,
-            exercise_id=exercise.id,
-            response=data.response.model_dump(),
-            is_correct=is_correct,
-        )
+    attempt = Attempt(
+        run_id=run.id,
+        exercise_id=exercise.id,
+        response=data.response.model_dump(),
+        is_correct=is_correct,
     )
+    db.add(attempt)
     await db.commit()
     sources = await learning.list_sources(db, exercise.source_chunk_ids)
     return AnswerResult(
+        attempt_id=attempt.id,
         is_correct=is_correct,
+        is_misspelled=is_correct and data.response.is_misspelled(exercise.answer),
         correct_response=data.response.from_answer(exercise.answer),
         explanation=exercise.explanation,
         sources=[
@@ -180,6 +184,36 @@ async def submit_answer(
             for chunk, material in sources
         ],
     )
+
+
+@router.post("/runs/{run_id}/answers/{attempt_id}/claim", status_code=204)
+async def claim_answer(attempt_id: UUID, db: SessionDep, run: OwnRunDep) -> None:
+    """Count a rejected typed answer as right, and show it to the owner."""
+    if run.finished_at:
+        raise HTTPException(409, "This lesson is already finished")
+    attempt = await db.get(Attempt, attempt_id, options=[joinedload(Attempt.exercise)])
+    if not attempt or attempt.run_id != run.id:
+        raise HTTPException(404, "Answer not found")
+    latest = await db.scalar(
+        select(Attempt)
+        .where(Attempt.run_id == run.id, Attempt.exercise_id == attempt.exercise_id)
+        .order_by(Attempt.created_at.desc())
+        .limit(1)
+    )
+    # Typed answers are the only ones the check can wrongly reject.
+    if attempt.is_correct or attempt.exercise.type != "fill_blank" or latest != attempt:
+        raise HTTPException(409, "Only the last rejected typed answer can be claimed")
+    db.add(Claim(attempt=attempt))
+    # The answer counts from now on, though not as right the first time.
+    db.add(
+        Attempt(
+            run_id=run.id,
+            exercise_id=attempt.exercise_id,
+            response=attempt.response,
+            is_correct=True,
+        )
+    )
+    await db.commit()
 
 
 @router.post("/runs/{run_id}/finish")

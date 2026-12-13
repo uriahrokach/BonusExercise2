@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button";
+import { ErrorMessage } from "../../components/ErrorMessage";
 import { MathText } from "../../components/MathText";
 import { RichText } from "../../components/RichText";
 import type { AnswerResult } from "./queries";
@@ -6,11 +7,24 @@ import type { AnswerResult } from "./queries";
 interface AnswerFeedbackProps {
   result: AnswerResult;
   isHebrew: boolean;
+  /** The learner said their typed answer was right, so it counts as right. */
+  isClaimed: boolean;
+  claimFailed: boolean;
+  /** Missing while the claim is being sent. */
+  onClaim?: () => void;
   onContinue: () => void;
 }
 
-export function AnswerFeedback({ result, isHebrew, onContinue }: AnswerFeedbackProps) {
-  const { is_correct, correct_response, explanation, sources } = result;
+export function AnswerFeedback({
+  result,
+  isHebrew,
+  isClaimed,
+  claimFailed,
+  onClaim,
+  onContinue,
+}: AnswerFeedbackProps) {
+  const { is_correct, is_misspelled, correct_response, explanation, sources } = result;
+  const isTyped = correct_response.type === "fill_blank";
   const direction = isHebrew ? "rtl" : "ltr";
 
   return (
@@ -21,12 +35,20 @@ export function AnswerFeedback({ result, isHebrew, onContinue }: AnswerFeedbackP
       <div className="flex flex-col gap-3 overflow-y-auto">
         <p className="font-heading text-xl font-bold">
           {is_correct ? "Correct!" : "Not quite"}
-          {!is_correct && correct_response.type === "fill_blank" && (
+          {correct_response.type === "fill_blank" && (!is_correct || is_misspelled) && (
             <>
-              . Answer: <bdi><MathText>{asFormula(correct_response.text)}</MathText></bdi>
+              {is_correct ? " Spelling: " : ". Answer: "}
+              <bdi>
+                <MathText>{asFormula(correct_response.text)}</MathText>
+              </bdi>
             </>
           )}
         </p>
+        {isClaimed && (
+          <p className="text-sm font-semibold">
+            Counted as right. The course owner will check this answer.
+          </p>
+        )}
         <div dir={direction} className="text-sm leading-relaxed">
           <RichText>{explanation}</RichText>
         </div>
@@ -46,8 +68,16 @@ export function AnswerFeedback({ result, isHebrew, onContinue }: AnswerFeedbackP
       <Button className={is_correct ? "bg-correct" : ""} onClick={onContinue}>
         Continue
       </Button>
-      {!is_correct && (
-        <p className="text-center text-xs">This exercise comes back at the end of the lesson</p>
+      {!is_correct && !isClaimed && (
+        <>
+          {claimFailed && <ErrorMessage>Couldn't send it. Try again.</ErrorMessage>}
+          {isTyped && (
+            <Button variant="secondary" disabled={!onClaim} onClick={onClaim}>
+              My answer was right
+            </Button>
+          )}
+          <p className="text-center text-xs">This exercise comes back at the end of the lesson</p>
+        </>
       )}
     </footer>
   );

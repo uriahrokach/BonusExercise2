@@ -55,6 +55,7 @@ Versioning rules:
 - A published lesson never changes in place. A fix creates lesson version 2; learners who finished v1 keep their progress, and changed exercises go into their review queue.
 - Corrections from new material (e.g. the lecturer fixed a slide) are shown to the owner as proposed patches to earlier phases.
 - Members can flag any exercise (wrong answer, unclear, off-topic). Flags go to the owner and to an auto-fix attempt.
+- Typed answers are compared without spacing, punctuation, vowel marks or the Hebrew "ה" at the start of a word, and one wrong letter is forgiven in word answers of five letters or more (the right spelling is shown). A learner can say a rejected typed answer was right: it counts as right (not first-time XP) and is listed for the owner, who can ask the AI to fix the exercise.
 - Every phase records the model, prompt version and material hashes used, so a run can be reproduced or regenerated.
 
 Courses can be **forked**: a friend taking the same course next year copies the published phases and continues with their own uploads.

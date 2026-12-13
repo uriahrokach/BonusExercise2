@@ -12,7 +12,9 @@ from app.agent.lesson import LessonRequest, WriteLesson, WrittenLesson
 from app.agent.outline import CurrentLesson, KeptLesson, Outline, Passage
 from app.db.models import (
     AgentRun,
+    Attempt,
     Chunk,
+    Claim,
     Course,
     Exercise,
     Lesson,
@@ -112,6 +114,21 @@ async def list_units(db: AsyncSession, phase_id: UUID) -> Sequence[Unit]:
         .order_by(Unit.position)
     )
     return units.all()
+
+
+async def list_claims(
+    db: AsyncSession, phase_id: UUID
+) -> list[tuple[Attempt, Exercise, Lesson]]:
+    rows = await db.execute(
+        select(Attempt, Exercise, Lesson)
+        .join(Claim, Claim.attempt_id == Attempt.id)
+        .join(Exercise, Exercise.id == Attempt.exercise_id)
+        .join(Lesson, Lesson.id == Exercise.lesson_id)
+        .join(Unit)
+        .where(Unit.phase_id == phase_id)
+        .order_by(Unit.position, Lesson.position, Exercise.position, Claim.created_at)
+    )
+    return [(attempt, exercise, lesson) for attempt, exercise, lesson in rows]
 
 
 async def get_progress(db: AsyncSession, phase_id: UUID) -> Progress:

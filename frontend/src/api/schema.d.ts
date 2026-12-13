@@ -441,6 +441,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/answers/{attempt_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Answer
+         * @description Count a rejected typed answer as right, and show it to the owner.
+         */
+        post: operations["claim_answer_api_v1_runs__run_id__answers__attempt_id__claim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/finish": {
         parameters: {
             query?: never;
@@ -474,14 +494,32 @@ export interface components {
         };
         /** AnswerResult */
         AnswerResult: {
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
             /** Is Correct */
             is_correct: boolean;
+            /** Is Misspelled */
+            is_misspelled: boolean;
             /** Correct Response */
             correct_response: components["schemas"]["MultipleChoiceResponse"] | components["schemas"]["TrueFalseResponse"] | components["schemas"]["MatchPairsResponse"] | components["schemas"]["FillBlankResponse"] | components["schemas"]["OrderStepsResponse"];
             /** Explanation */
             explanation: string;
             /** Sources */
             sources: components["schemas"]["Source"][];
+        };
+        /** ClaimOutput */
+        ClaimOutput: {
+            /** Lesson Goal */
+            lesson_goal: string;
+            /** Question */
+            question: string;
+            /** Response */
+            response: string;
+            /** Accepted */
+            accepted: string[];
         };
         /** CourseInput */
         CourseInput: {
@@ -776,6 +814,8 @@ export interface components {
             changes: string | null;
             /** Material Ids */
             material_ids: string[];
+            /** Claims */
+            claims: components["schemas"]["ClaimOutput"][];
             /** Units */
             units: components["schemas"]["UnitOutput"][];
             progress: components["schemas"]["ProgressOutput"];
@@ -1847,6 +1887,36 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AnswerResult"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_answer_api_v1_runs__run_id__answers__attempt_id__claim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

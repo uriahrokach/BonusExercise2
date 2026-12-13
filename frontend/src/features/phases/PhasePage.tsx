@@ -6,6 +6,7 @@ import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
 import { ConfirmButton } from "../../components/ConfirmButton";
 import { ErrorMessage } from "../../components/ErrorMessage";
+import { MathText } from "../../components/MathText";
 import { ProgressBar } from "../../components/ProgressBar";
 import { materialsQuery } from "../materials/materials";
 import { CreateLessonsSheet } from "./CreateLessonsSheet";
@@ -174,19 +175,24 @@ function PhaseActions({ courseId, phase, phases }: PhaseActionsProps) {
 
 function ChangePhase({ courseId, phase, phases }: PhaseActionsProps) {
   const { data: materials } = useQuery(materialsQuery(courseId));
-  const [isGivingFeedback, setIsGivingFeedback] = useState(false);
+  // The text the feedback sheet starts with, while it is open.
+  const [feedbackDraft, setFeedbackDraft] = useState<string | null>(null);
   const [isReplacing, setIsReplacing] = useState(false);
 
   // Only one phase can be built at a time.
   if (phases.some((other) => other.status !== "published")) return null;
   return (
     <>
-      <Button onClick={() => setIsGivingFeedback(true)}>Tell Claude what to change</Button>
-      {isGivingFeedback && (
+      {phase.claims.length > 0 && (
+        <ClaimsView claims={phase.claims} onAsk={() => setFeedbackDraft(describeClaims(phase))} />
+      )}
+      <Button onClick={() => setFeedbackDraft("")}>Tell Claude what to change</Button>
+      {feedbackDraft !== null && (
         <FeedbackSheet
           courseId={courseId}
           phase={phase}
-          onClose={() => setIsGivingFeedback(false)}
+          initialFeedback={feedbackDraft}
+          onClose={() => setFeedbackDraft(null)}
         />
       )}
       <Button variant="secondary" disabled={!materials} onClick={() => setIsReplacing(true)}>
@@ -203,4 +209,48 @@ function ChangePhase({ courseId, phase, phases }: PhaseActionsProps) {
       )}
     </>
   );
+}
+
+function ClaimsView({ claims, onAsk }: { claims: Phase["claims"]; onAsk: () => void }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+      <h2 className="font-semibold">Answers learners say were right</h2>
+      <ul className="flex flex-col gap-3 text-sm">
+        {claims.map((claim, index) => (
+          <li key={index} className="flex flex-col gap-0.5">
+            <span dir="auto" className="text-muted">
+              {claim.lesson_goal}
+            </span>
+            <span dir="auto">
+              <MathText>{claim.question}</MathText>
+            </span>
+            <span>
+              Answered: <bdi className="font-semibold">{claim.response}</bdi>
+              {" · "}Accepted:{" "}
+              {claim.accepted.map((text, textIndex) => (
+                // Each on its own, since Hebrew and English answers would mix.
+                <span key={textIndex}>
+                  {textIndex > 0 && ", "}
+                  <bdi>{text}</bdi>
+                </span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Button variant="secondary" onClick={onAsk}>
+        Ask Claude to fix these
+      </Button>
+    </section>
+  );
+}
+
+function describeClaims(phase: Phase): string {
+  const lines = phase.claims.map(
+    (claim) => `- ${claim.lesson_goal}: "${claim.question}", answered "${claim.response}"`,
+  );
+  return [
+    "Learners say these typed answers were right. Accept each one that is right, and keep everything else as it is.",
+    ...lines,
+  ].join("\n");
 }

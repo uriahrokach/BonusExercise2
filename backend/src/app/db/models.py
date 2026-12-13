@@ -296,6 +296,24 @@ class Attempt(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+    exercise: Mapped["Exercise"] = relationship()
+
+
+class Claim(Base):
+    """A learner saying that their rejected answer was right, for the owner to check."""
+
+    __tablename__ = "claims"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    attempt_id: Mapped[UUID] = mapped_column(
+        ForeignKey("attempts.id", ondelete="CASCADE"), unique=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    attempt: Mapped[Attempt] = relationship()
+
 
 class AgentRun(Base):
     """One finished piece of AI work and its price."""

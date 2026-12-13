@@ -14,7 +14,8 @@ export function MathText({ children }: { children: string }) {
       <span key={index} className="whitespace-nowrap">
         <Formula
           latex={formula}
-          className="inline-block max-w-full overflow-x-auto overflow-y-hidden align-middle whitespace-normal"
+          // A scrollbar would show under a formula only a pixel too wide, such as a blank box.
+          className="inline-block max-w-full overflow-x-auto overflow-y-hidden align-middle whitespace-normal [scrollbar-width:none]"
         />
         {punctuation}
       </span>

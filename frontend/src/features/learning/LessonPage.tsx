@@ -49,11 +49,21 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
   const [turn, setTurn] = useState(0);
   const [response, setResponse] = useState<ExerciseResponse | null>(null);
   const [result, setResult] = useState<AnswerResult | null>(null);
+  const [isClaimed, setIsClaimed] = useState(false);
   const params = { path: { run_id: run.id } };
   const answer = useMutation({
     mutationFn: (body: { exercise_id: string; response: ExerciseResponse }) =>
       unwrap(api.POST("/api/v1/runs/{run_id}/answers", { params, body })),
     onSuccess: setResult,
+  });
+  const claim = useMutation({
+    mutationFn: (attemptId: string) =>
+      unwrap(
+        api.POST("/api/v1/runs/{run_id}/answers/{attempt_id}/claim", {
+          params: { path: { run_id: run.id, attempt_id: attemptId } },
+        }),
+      ),
+    onSuccess: () => setIsClaimed(true),
   });
   const finish = useMutation({
     mutationFn: () => unwrap(api.POST("/api/v1/runs/{run_id}/finish", { params })),
@@ -68,12 +78,13 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
 
   function goOn() {
     if (!current || !result) return;
-    const next = result.is_correct ? rest : [...rest, current];
+    const next = result.is_correct || isClaimed ? rest : [...rest, current];
     moveToNextQuestion(() => {
       setQueue(next);
       setTurn(turn + 1);
       setResponse(null);
       setResult(null);
+      setIsClaimed(false);
     });
     if (next.length === 0) finish.mutate();
   }
@@ -131,7 +142,16 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
             </Button>
           )}
         </footer>
-        {result && <AnswerFeedback result={result} isHebrew={isHebrew} onContinue={goOn} />}
+        {result && (
+          <AnswerFeedback
+            result={result}
+            isHebrew={isHebrew}
+            isClaimed={isClaimed}
+            claimFailed={claim.isError}
+            onClaim={claim.isPending ? undefined : () => claim.mutate(result.attempt_id)}
+            onContinue={goOn}
+          />
+        )}
       </div>
     </>
   );

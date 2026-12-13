@@ -104,6 +104,63 @@ def test_answer_is_graded_and_explained(client: TestClient, lessons: list[str]) 
     assert answer(client, run, blank, {"text": " SIX "})["is_correct"]
 
 
+def test_rejected_typed_answer_can_be_claimed_for_the_owner_to_check(
+    client: TestClient, google: FakeGoogle, course: str, lessons: list[str]
+) -> None:
+    peek = client.post(f"{lessons[0]}/runs").json()
+    right = {
+        exercise["id"]: answer(
+            client, peek, exercise, WRONG[exercise["content"]["type"]]
+        )["correct_response"]
+        for exercise in peek["exercises"]
+    }
+    run = client.post(f"{lessons[0]}/runs").json()
+    claims = f"/api/v1/runs/{run['id']}/answers"
+    choice, *_ = run["exercises"]
+    blank = next(e for e in run["exercises"] if e["content"]["type"] == "fill_blank")
+
+    wrong_choice = answer(client, run, choice, WRONG["multiple_choice"])
+    assert (
+        client.post(f"{claims}/{wrong_choice['attempt_id']}/claim").status_code == 409
+    )
+    first = answer(client, run, blank, {"text": "five"})
+    second = answer(client, run, blank, {"text": "seven"})
+    # Only the last answer to an exercise can be claimed.
+    assert client.post(f"{claims}/{first['attempt_id']}/claim").status_code == 409
+    sign_in_as(client, google, "dan")
+    assert client.post(f"{claims}/{second['attempt_id']}/claim").status_code == 404
+    sign_in_as(client, google, "noa")
+    assert client.post(f"{claims}/{second['attempt_id']}/claim").status_code == 204
+    assert client.post(f"{claims}/{second['attempt_id']}/claim").status_code == 409
+
+    for exercise in run["exercises"]:
+        if exercise is not blank:
+            answer(client, run, exercise, right[exercise["id"]])
+    result = client.post(f"/api/v1/runs/{run['id']}/finish").json()
+    # Right the first time in 3 exercises, and later in the other 2.
+    assert result["xp"] == 40
+
+    [phase] = client.get(f"{course}/phases").json()
+    assert phase["claims"] == [
+        {
+            "lesson_goal": "Page 1",
+            "question": "3! = ___",
+            "response": "seven",
+            "accepted": ["6", "six"],
+        }
+    ]
+
+
+def test_exact_answer_is_not_marked_as_misspelled(
+    client: TestClient, lessons: list[str]
+) -> None:
+    run = client.post(f"{lessons[0]}/runs").json()
+    blank = next(e for e in run["exercises"] if e["content"]["type"] == "fill_blank")
+
+    exact = answer(client, run, blank, {"text": "six"})
+    assert (exact["is_correct"], exact["is_misspelled"]) == (True, False)
+
+
 def test_finishing_a_lesson_opens_the_next_one(
     client: TestClient, course: str, lessons: list[str]
 ) -> None:

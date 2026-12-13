@@ -32,6 +32,41 @@ def test_right_response_is_correct_until_it_is_changed() -> None:
         assert not right.model_copy(update=change).is_correct(answer)
 
 
+@pytest.mark.parametrize(
+    ("text", "accepted"),
+    [
+        ("מרחב המדגם", "מרחב מדגם"),
+        ("  מֶרְחָב מדגם. ", "מרחב מדגם"),
+        ("Sample-Space", "sample space"),
+        ("k עצרת", "k עצרת"),
+    ],
+)
+def test_words_may_differ_in_form(text: str, accepted: str) -> None:
+    response = FillBlankResponse(text=text)
+    assert response.is_correct({"accepted": [accepted]})
+    assert not response.is_misspelled({"accepted": [accepted]})
+
+
+@pytest.mark.parametrize(
+    ("text", "accepted", "is_correct"),
+    [
+        ("מרחב מדגמ", "מרחב מדגם", True),
+        ("sampel space", "sample space", False),
+        ("sample spaces", "sample space", True),
+        ("זוג", "זוגי", False),
+        ("126", "120", False),
+        ("x^3", "x^2", False),
+    ],
+)
+def test_one_typo_is_forgiven_in_long_words(
+    text: str, accepted: str, is_correct: bool
+) -> None:
+    response = FillBlankResponse(text=text)
+    assert response.is_correct({"accepted": [accepted]}) == is_correct
+    if is_correct:
+        assert response.is_misspelled({"accepted": [accepted]})
+
+
 def test_options_can_be_chosen_in_any_order() -> None:
     response = MultipleChoiceResponse(chosen=[2, 0])
     assert response.is_correct({"correct": [0, 2]})
