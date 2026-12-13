@@ -19,11 +19,12 @@ import { CoursesPage } from "./features/courses/CoursesPage";
 import { JoinPage } from "./features/courses/JoinPage";
 import { type Course, coursesQuery } from "./features/courses/queries";
 import { LearnPage } from "./features/learning/LearnPage";
-import { LessonPage } from "./features/learning/LessonPage";
-import { pathQuery, statsQuery } from "./features/learning/queries";
+import { LessonFailedPage, LessonPage } from "./features/learning/LessonPage";
+import { pathQuery, startRun, statsQuery } from "./features/learning/queries";
 import { materialsQuery } from "./features/materials/materials";
 import { PhasePage } from "./features/phases/PhasePage";
 import { phasesQuery } from "./features/phases/phases";
+import { getPageTransition } from "./transitions";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   notFoundComponent: NotFoundPage,
@@ -94,11 +95,22 @@ const courseRoute = createRoute({
 const lessonRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/courses/$courseId/lessons/$lessonId",
-  loader: ({ context }) => context.queryClient.ensureQueryData(coursesQuery),
-  component: () => {
-    const params = lessonRoute.useParams();
-    return <LessonPage key={params.lessonId} {...params} />;
+  // Each visit starts one new run, so only opening the page may load it.
+  preload: false,
+  gcTime: 0,
+  shouldReload: false,
+  loader: async ({ context, params }) => {
+    const [run] = await Promise.all([
+      startRun(params.lessonId),
+      context.queryClient.ensureQueryData(coursesQuery),
+    ]);
+    return run;
   },
+  component: () => {
+    const run = lessonRoute.useLoaderData();
+    return <LessonPage key={run.id} courseId={lessonRoute.useParams().courseId} run={run} />;
+  },
+  errorComponent: () => <LessonFailedPage {...lessonRoute.useParams()} />,
 });
 
 const phaseRoute = createRoute({
@@ -164,9 +176,7 @@ export function buildRouter(queryClient: QueryClient) {
     defaultPreload: "intent",
     defaultPendingMs: 200,
     defaultPendingComponent: LoadingPage,
-    defaultViewTransition: {
-      types: ({ toLocation }) => (toLocation.pathname.includes("/lessons/") ? ["lesson"] : []),
-    },
+    defaultViewTransition: { types: getPageTransition },
   });
 }
 

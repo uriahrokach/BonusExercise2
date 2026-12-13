@@ -1,20 +1,27 @@
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
-// Matches the closing transition of .sheet in index.css.
-const CLOSING_MILLISECONDS = 200;
-
 interface SheetProps {
   title: string;
-  /** Called once the sheet is out of view. Stop rendering it then. */
+  /** Called once the sheet has slid out of view. Stop rendering it then. */
   onClose: () => void;
-  children: (close: () => void) => ReactNode;
+  /** Gets a function that closes the sheet, and is done once it is out of view. */
+  children: (close: () => Promise<void>) => ReactNode;
 }
 
 /** A panel over the page: at the bottom of a phone, in the middle of a larger screen. */
 export function Sheet({ title, onClose, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const close = () => dialog.current?.close();
+
+  async function waitUntilClosed() {
+    const animations = dialog.current?.getAnimations({ subtree: true }) ?? [];
+    await Promise.allSettled(animations.map((animation) => animation.finished));
+  }
+
+  async function close() {
+    dialog.current?.close();
+    await waitUntilClosed();
+  }
 
   useEffect(() => dialog.current?.showModal(), []);
 
@@ -23,7 +30,8 @@ export function Sheet({ title, onClose, children }: SheetProps) {
       ref={dialog}
       aria-labelledby={titleId}
       className="sheet"
-      onClose={() => setTimeout(onClose, CLOSING_MILLISECONDS)}
+      // Also happens when Escape or the phone's back button closes it.
+      onClose={() => waitUntilClosed().then(onClose)}
       // The content covers the dialog, so only a click outside it lands on the dialog itself.
       onClick={(event) => event.target === event.currentTarget && close()}
     >

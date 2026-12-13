@@ -14,7 +14,7 @@ export function CoursesPage() {
   const [isCreating, setIsCreating] = useState(false);
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-5 md:max-w-2xl">
+    <main className="page mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-5 md:max-w-2xl">
       <AccountBar />
       <h1 className="font-heading text-2xl font-bold">
         {courses.length > 0 ? "Your courses" : "Create your first course"}

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -6,40 +6,35 @@ import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { ErrorMessage } from "../../components/ErrorMessage";
-import { LoadingPage } from "../../components/LoadingPage";
 import { MathText } from "../../components/MathText";
 import { ProgressBar } from "../../components/ProgressBar";
 import { Exercise, TYPE_LABELS } from "../../exercises";
 import type { ExerciseResponse } from "../../exercises/types";
+import { moveToNextQuestion } from "../../transitions";
 import { useCurrentCourse } from "../courses/queries";
 import { AnswerFeedback } from "./AnswerFeedback";
 import { LessonResult } from "./LessonResult";
-import { pathQuery, type Run, runQuery, statsQuery } from "./queries";
+import { type AnswerResult, pathQuery, type Run, statsQuery } from "./queries";
 
-interface LessonPageProps {
-  courseId: string;
-  lessonId: string;
+export function LessonFailedPage({ courseId }: { courseId: string }) {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-3 p-5">
+      <ErrorMessage>Couldn't open this lesson.</ErrorMessage>
+      <Link
+        to="/courses/$courseId"
+        params={{ courseId }}
+        className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"
+      >
+        Back to the course
+      </Link>
+    </main>
+  );
 }
 
-export function LessonPage({ courseId, lessonId }: LessonPageProps) {
-  const { data: run, isPending, isError } = useQuery(runQuery(lessonId));
-
+export function LessonPage({ courseId, run }: { courseId: string; run: Run }) {
   return (
-    <div className="mx-auto flex h-dvh max-w-md flex-col bg-surface md:max-w-2xl">
-      {isError && (
-        <div className="flex flex-col gap-3 p-5">
-          <ErrorMessage>Couldn't open this lesson.</ErrorMessage>
-          <Link
-            to="/courses/$courseId"
-            params={{ courseId }}
-            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"
-          >
-            Back to the course
-          </Link>
-        </div>
-      )}
-      {isPending && <LoadingPage />}
-      {run && <LessonPlayer courseId={courseId} run={run} />}
+    <div className="mx-auto flex h-dvh max-w-md flex-col overflow-hidden bg-surface md:max-w-2xl">
+      <LessonPlayer courseId={courseId} run={run} />
     </div>
   );
 }
@@ -52,10 +47,12 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
   const [queue, setQueue] = useState(run.exercises);
   const [turn, setTurn] = useState(0);
   const [response, setResponse] = useState<ExerciseResponse | null>(null);
+  const [result, setResult] = useState<AnswerResult | null>(null);
   const params = { path: { run_id: run.id } };
   const answer = useMutation({
     mutationFn: (body: { exercise_id: string; response: ExerciseResponse }) =>
       unwrap(api.POST("/api/v1/runs/{run_id}/answers", { params, body })),
+    onSuccess: setResult,
   });
   const finish = useMutation({
     mutationFn: () => unwrap(api.POST("/api/v1/runs/{run_id}/finish", { params })),
@@ -67,15 +64,16 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
       ]),
   });
   const [current, ...rest] = queue;
-  const result = answer.data;
 
   function goOn() {
     if (!current || !result) return;
     const next = result.is_correct ? rest : [...rest, current];
-    setQueue(next);
-    setTurn(turn + 1);
-    setResponse(null);
-    answer.reset();
+    moveToNextQuestion(() => {
+      setQueue(next);
+      setTurn(turn + 1);
+      setResponse(null);
+      setResult(null);
+    });
     if (next.length === 0) finish.mutate();
   }
 
@@ -94,11 +92,8 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
       >
         {!hasReadCard && <ConceptCard run={run} />}
         {hasReadCard && current && (
-          <div
-            // A new turn starts without the previous answer, and slides in.
-            key={turn}
-            className="flex animate-slide-in flex-col gap-4 rtl:[--slide-from:-40px]"
-          >
+          // A new turn starts without the previous answer.
+          <div key={turn} className="question flex flex-col gap-4">
             <p dir="ltr" className="text-xs font-bold tracking-wide text-social uppercase">
               {TYPE_LABELS[current.content.type]}
             </p>
@@ -110,14 +105,17 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
           </div>
         )}
       </main>
-      {result ? (
-        <AnswerFeedback result={result} isHebrew={isHebrew} onContinue={goOn} />
-      ) : (
-        <footer className="flex flex-col gap-3 border-t border-border p-5">
+      {/* The explanation slides over the button, which stays where it is. */}
+      <div className="grid *:[grid-area:1/1]">
+        <footer inert={result !== null} className="flex flex-col gap-3 self-end border-t border-border p-5">
           {(answer.isError || finish.isError) && (
             <ErrorMessage>That didn't work. Try again.</ErrorMessage>
           )}
-          {!hasReadCard && <Button onClick={() => setHasReadCard(true)}>Start</Button>}
+          {!hasReadCard && (
+            <Button onClick={() => moveToNextQuestion(() => setHasReadCard(true))}>
+              Start
+            </Button>
+          )}
           {hasReadCard && current && (
             <Button
               disabled={!response || answer.isPending}
@@ -132,21 +130,22 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
             </Button>
           )}
         </footer>
-      )}
+        {result && <AnswerFeedback result={result} isHebrew={isHebrew} onContinue={goOn} />}
+      </div>
     </>
   );
 }
 
 function ConceptCard({ run }: { run: Run }) {
   return (
-    <>
+    <div className="question flex flex-col gap-4">
       <h1 className="font-heading text-xl leading-snug font-bold">
         <MathText>{run.goal}</MathText>
       </h1>
       <p className="rounded-2xl bg-background p-4 leading-relaxed whitespace-pre-line">
         <MathText>{run.concept_card}</MathText>
       </p>
-    </>
+    </div>
   );
 }
 

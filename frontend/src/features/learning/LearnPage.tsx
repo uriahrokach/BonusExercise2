@@ -67,7 +67,10 @@ function UnitPath({ courseId, unit }: { courseId: string; unit: PathUnit }) {
             className="flex w-full flex-col items-center gap-3"
           >
             {lesson.state === "open" && <NextLessonCard lesson={lesson} />}
-            <div className={OFFSETS[index % OFFSETS.length]}>
+            <div className={`relative ${OFFSETS[index % OFFSETS.length]}`}>
+              {lesson.state === "open" && (
+                <span className="absolute -inset-2.5 animate-ring rounded-full bg-primary-soft" />
+              )}
               <LessonNode courseId={courseId} lesson={lesson} />
             </div>
           </li>
@@ -83,7 +86,7 @@ function scrollIntoView(element: HTMLElement | null) {
 
 function NextLessonCard({ lesson }: { lesson: PathLesson }) {
   return (
-    <div className="animate-rise rounded-xl border border-border bg-surface px-4 py-2.5 text-center">
+    <div className="rounded-xl border border-border bg-surface px-4 py-2.5 text-center">
       <p dir="auto" className="text-sm font-semibold">
         <MathText>{lesson.goal}</MathText>
       </p>
@@ -94,7 +97,7 @@ function NextLessonCard({ lesson }: { lesson: PathLesson }) {
 
 const NODE_STYLES = {
   done: "size-16 bg-correct text-surface shadow-[0_5px] shadow-correct-text",
-  open: "size-20 animate-ring bg-primary text-surface shadow-[0_6px] shadow-primary-shadow outline-4 outline-offset-4 outline-primary-soft",
+  open: "relative size-20 bg-primary text-surface shadow-[0_6px] shadow-primary-shadow",
   locked: "size-16 bg-border text-muted",
 };
 

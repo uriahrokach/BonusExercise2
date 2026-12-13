@@ -55,7 +55,7 @@ export function Select<Value extends string | number>({
                     aria-pressed={option.value === value}
                     onClick={() => {
                       onChange(option.value);
-                      close();
+                      void close();
                     }}
                     className={`min-h-11 w-full rounded-xl border-2 px-3 text-start text-sm font-medium ${option.value === value ? "border-ink bg-background" : "border-border"}`}
                   >

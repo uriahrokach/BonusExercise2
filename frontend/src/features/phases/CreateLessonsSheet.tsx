@@ -43,15 +43,15 @@ export function CreateLessonsSheet({
           body: { material_ids: chosenIds, replaces: replaced?.id },
         }),
       ),
-    onSuccess: async (phase) => {
-      await queryClient.invalidateQueries({ queryKey: ["courses", courseId] });
-      await navigate({
-        to: "/courses/$courseId/phases/$phaseId",
-        params: { courseId, phaseId: phase.id },
-      });
-      onClose();
-    },
   });
+
+  async function openPhase(phase: Phase) {
+    await queryClient.invalidateQueries({ queryKey: ["courses", courseId] });
+    await navigate({
+      to: "/courses/$courseId/phases/$phaseId",
+      params: { courseId, phaseId: phase.id },
+    });
+  }
 
   function toggleFile(id: string) {
     setSkippedIds(
@@ -61,7 +61,7 @@ export function CreateLessonsSheet({
 
   return (
     <Sheet title="Create lessons" onClose={onClose}>
-      {() => (
+      {(close) => (
         <>
           {phases.length > 0 && (
             <fieldset className="flex flex-col gap-2">
@@ -114,7 +114,14 @@ export function CreateLessonsSheet({
           {start.isError && <ErrorMessage>Couldn't start. Try again.</ErrorMessage>}
           <Button
             disabled={chosenIds.length === 0 || start.isPending}
-            onClick={() => start.mutate()}
+            onClick={() =>
+              start.mutate(undefined, {
+                onSuccess: async (phase) => {
+                  await close();
+                  await openPhase(phase);
+                },
+              })
+            }
           >
             {replaced ? `Replace phase ${replaced.number}` : "Create lessons"}
           </Button>

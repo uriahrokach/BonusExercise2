@@ -5,7 +5,7 @@ import { MathText } from "../components/MathText";
 const STYLES = {
   idle: "border-border bg-surface",
   selected: "border-ink bg-background",
-  right: "animate-pop border-correct bg-correct-soft text-correct-text",
+  right: "animate-bump border-correct bg-correct-soft text-correct-text",
   wrong: "animate-shake border-primary bg-primary-soft",
 };
 

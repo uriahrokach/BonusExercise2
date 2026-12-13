@@ -21,12 +21,12 @@ export function LessonResult({ courseId, result }: LessonResultProps) {
         <h1 className="animate-pop font-heading text-3xl font-bold">
           {right_first_time === exercises ? "Perfect lesson!" : "Lesson complete!"}
         </h1>
-        {xp > 0 && <p className="animate-pop text-4xl font-bold text-xp [animation-delay:200ms]">+{xp} XP</p>}
-        <p className="animate-rise text-muted [animation-delay:400ms]">
+        {xp > 0 && <p className="animate-pop text-4xl font-bold text-xp [animation-delay:80ms]">+{xp} XP</p>}
+        <p className="animate-enter text-muted [animation-delay:160ms]">
           {right_first_time} of {exercises} right the first time
         </p>
         {stats && (
-          <p className="animate-rise font-semibold text-primary [animation-delay:600ms]">
+          <p className="animate-enter font-semibold text-primary [animation-delay:240ms]">
             {stats.streak} {stats.streak === 1 ? "day" : "days"} in a row
           </p>
         )}

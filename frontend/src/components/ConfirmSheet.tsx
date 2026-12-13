@@ -20,8 +20,8 @@ export function ConfirmSheet({ title, text, confirmLabel, onConfirm, onClose }: 
               Cancel
             </Button>
             <Button
-              onClick={() => {
-                close();
+              onClick={async () => {
+                await close();
                 onConfirm();
               }}
             >

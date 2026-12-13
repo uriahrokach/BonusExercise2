@@ -22,40 +22,58 @@
   --font-sans: "Inter Variable", sans-serif;
   --font-heading: "Space Grotesk Variable", sans-serif;
 
-  --animate-rise: rise 300ms ease-out backwards;
-  --animate-pop: pop 300ms ease-out backwards;
-  --animate-shake: shake 300ms ease-in-out;
-  --animate-slide-in: slide-in 250ms ease-out;
-  --animate-slide-up: slide-up 250ms ease-out;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-enter: enter 400ms var(--ease-out) backwards;
+  --animate-pop: pop 400ms var(--ease-spring) backwards;
+  --animate-bump: bump 300ms ease-in-out;
+  --animate-shake: shake 400ms ease-in-out;
+  --animate-slide-up: slide-up 350ms var(--ease-drawer);
   --animate-ring: ring 2s ease-in-out infinite;
 
-  @keyframes rise {
+  /* Only opacity, translate and scale, which browsers can animate without redrawing. */
+  @keyframes enter {
     from {
       opacity: 0;
-      translate: 0 12px;
+      translate: var(--enter-from, 0 12px);
+    }
+  }
+  @keyframes leave {
+    to {
+      opacity: 0;
+      translate: var(--leave-to, 0);
     }
   }
   @keyframes pop {
     from {
       opacity: 0;
-      scale: 0.9;
+      scale: 0.95;
     }
-    60% {
+  }
+  @keyframes bump {
+    50% {
       scale: 1.03;
     }
   }
   @keyframes shake {
-    25% {
+    20% {
       translate: -6px;
     }
-    75% {
-      translate: 6px;
+    40% {
+      translate: 5px;
+    }
+    60% {
+      translate: -3px;
+    }
+    80% {
+      translate: 2px;
     }
   }
-  @keyframes slide-in {
-    from {
-      opacity: 0;
-      translate: var(--slide-from, 40px);
+  @keyframes ring {
+    50% {
+      scale: 1.08;
     }
   }
   @keyframes slide-up {
@@ -63,9 +81,9 @@
       translate: 0 100%;
     }
   }
-  @keyframes ring {
-    50% {
-      outline-offset: 8px;
+  @keyframes slide-down {
+    to {
+      translate: 0 100%;
     }
   }
 }
@@ -81,7 +99,7 @@ body {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     transition:
-      scale 120ms,
+      scale 160ms var(--ease-out),
       background-color 150ms,
       border-color 150ms,
       color 150ms,
@@ -100,24 +118,21 @@ body {
   border-radius: 1.5rem 1.5rem 0 0;
   background: var(--color-surface);
   color: var(--color-ink);
-  /* Closed, which is also where it opens from. */
+  overscroll-behavior: contain;
+  /* Closed, which is also where it opens from. It closes faster than it opens. */
   translate: 0 100%;
-  transition:
-    translate 200ms ease-out,
-    opacity 200ms,
-    overlay 200ms allow-discrete,
-    display 200ms allow-discrete;
+  transition: 250ms var(--ease-drawer) allow-discrete;
+  transition-property: translate, opacity, overlay, display;
 
   &::backdrop {
     background: rgb(21 22 26 / 0.5);
     opacity: 0;
-    transition:
-      opacity 200ms,
-      overlay 200ms allow-discrete,
-      display 200ms allow-discrete;
+    transition: 250ms ease allow-discrete;
+    transition-property: opacity, overlay, display;
   }
   &[open] {
     translate: 0 0;
+    transition-duration: 400ms;
 
     &::backdrop {
       opacity: 1;
@@ -137,38 +152,107 @@ body {
     margin: auto;
     border-radius: 1.5rem;
     opacity: 0;
-    translate: 0 2rem;
+    translate: 0 1rem;
 
     &[open] {
       opacity: 1;
+      transition-duration: 250ms;
     }
     @starting-style {
       &[open] {
         opacity: 0;
-        translate: 0 2rem;
+        translate: 0 1rem;
       }
     }
   }
 }
 
-/* Moving between pages. Only the content moves, not the bars around it. */
+/* Transitions between two states of the screen. See transitions.ts for the types.
+   What takes part in one can't be tapped until it ends, so the rest is left out. */
+html {
+  view-transition-name: none;
+}
 .page {
   view-transition-name: page;
 }
-::view-transition-group(*) {
-  animation-duration: 200ms;
+.question {
+  view-transition-name: question;
 }
-::view-transition-new(page) {
-  animation: rise 200ms ease-out;
+.explanation {
+  view-transition-name: explanation;
 }
-::view-transition-old(page) {
-  animation: 100ms ease-out both reverse rise;
+::view-transition {
+  pointer-events: none;
 }
-html:active-view-transition-type(lesson)::view-transition-new(root) {
-  animation: slide-up 300ms ease-out;
+::view-transition-old(*),
+::view-transition-new(*) {
+  mix-blend-mode: normal;
 }
-html:active-view-transition-type(lesson)::view-transition-old(root) {
-  animation: none;
+
+/* The old content is gone before the new content shows, so they never overlap. */
+::view-transition-old(page),
+::view-transition-old(question) {
+  animation: leave 90ms ease-out both;
+}
+::view-transition-new(page),
+::view-transition-new(question) {
+  animation: enter 250ms 70ms var(--ease-out) both;
+  --enter-from: 0;
+}
+html:active-view-transition-type(forward) {
+  &::view-transition-old(page) {
+    --leave-to: -16px;
+  }
+  &::view-transition-new(page) {
+    --enter-from: 24px;
+  }
+}
+html:active-view-transition-type(back) {
+  &::view-transition-old(page) {
+    --leave-to: 16px;
+  }
+  &::view-transition-new(page) {
+    --enter-from: -24px;
+  }
+}
+
+/* The next question. The explanation of the last one slides away. */
+html:active-view-transition-type(next) {
+  &::view-transition-old(question) {
+    --leave-to: -16px;
+  }
+  &::view-transition-new(question) {
+    --enter-from: 32px;
+  }
+  &::view-transition-old(explanation) {
+    animation: slide-down 250ms var(--ease-drawer) both;
+  }
+}
+
+/* A lesson slides over the whole course, and back down. */
+html:active-view-transition-type(open-lesson, close-lesson) {
+  view-transition-name: root;
+
+  & :is(.page, .question, .explanation) {
+    view-transition-name: none;
+  }
+}
+html:active-view-transition-type(open-lesson) {
+  &::view-transition-old(root) {
+    animation: none;
+  }
+  &::view-transition-new(root) {
+    animation: slide-up 400ms var(--ease-drawer);
+  }
+}
+html:active-view-transition-type(close-lesson) {
+  &::view-transition-old(root) {
+    z-index: 1;
+    animation: slide-down 300ms var(--ease-drawer) both;
+  }
+  &::view-transition-new(root) {
+    animation: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -180,6 +264,7 @@ html:active-view-transition-type(lesson)::view-transition-old(root) {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }

@@ -24,17 +24,10 @@ export const statsQuery = queryOptions({
   queryFn: () => unwrap(api.GET("/api/v1/me/stats")),
 });
 
-/** Starts a run. A query rather than a mutation, so that opening the page starts only one. */
-export const runQuery = (lessonId: string) =>
-  queryOptions({
-    queryKey: ["runs", lessonId],
-    queryFn: () =>
-      unwrap(
-        api.POST("/api/v1/lessons/{lesson_id}/runs", {
-          params: { path: { lesson_id: lessonId } },
-        }),
-      ),
-    // Never start another one in the background, but do when the lesson is opened again.
-    staleTime: Infinity,
-    gcTime: 0,
-  });
+export function startRun(lessonId: string): Promise<Run> {
+  return unwrap(
+    api.POST("/api/v1/lessons/{lesson_id}/runs", {
+      params: { path: { lesson_id: lessonId } },
+    }),
+  );
+}
