@@ -1,5 +1,6 @@
 import { Button } from "../../components/Button";
 import { MathText } from "../../components/MathText";
+import { RichText } from "../../components/RichText";
 import type { AnswerResult } from "./queries";
 
 interface AnswerFeedbackProps {
@@ -26,9 +27,9 @@ export function AnswerFeedback({ result, isHebrew, onContinue }: AnswerFeedbackP
             </>
           )}
         </p>
-        <p dir={direction} className="text-sm leading-relaxed">
-          <MathText>{explanation}</MathText>
-        </p>
+        <div dir={direction} className="text-sm leading-relaxed">
+          <RichText>{explanation}</RichText>
+        </div>
         {!is_correct &&
           sources.map((source, index) => (
             <details key={index} className="rounded-xl bg-surface px-3 text-sm">

@@ -8,6 +8,7 @@ import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { MathText } from "../../components/MathText";
 import { ProgressBar } from "../../components/ProgressBar";
+import { RichText } from "../../components/RichText";
 import { Exercise, TYPE_LABELS } from "../../exercises";
 import type { ExerciseResponse } from "../../exercises/types";
 import { moveToNextQuestion } from "../../transitions";
@@ -142,9 +143,9 @@ function ConceptCard({ run }: { run: Run }) {
       <h1 className="font-heading text-xl leading-snug font-bold">
         <MathText>{run.goal}</MathText>
       </h1>
-      <p className="rounded-2xl bg-background p-4 leading-relaxed whitespace-pre-line">
-        <MathText>{run.concept_card}</MathText>
-      </p>
+      <div className="rounded-2xl bg-background p-4 leading-relaxed">
+        <RichText>{run.concept_card}</RichText>
+      </div>
     </div>
   );
 }

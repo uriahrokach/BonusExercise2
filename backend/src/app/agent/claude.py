@@ -38,7 +38,7 @@ from app.exercises.base import Calculation, Text
 # Opus wrote good lessons too, but at about $0.23 each.
 MODEL = "claude-sonnet-5-5"
 # Raise this when changing the instructions, so each result can be traced to them.
-PROMPT_VERSION = 3
+PROMPT_VERSION = 4
 # Includes the model's thinking. Much more would require streaming.
 MAX_TOKENS = 20_000
 # Sonnet thinks harder by default, and thinking is most of the cost.
@@ -94,18 +94,24 @@ of the feedback. If you couldn't do something, say why.
 
 WRITER_INSTRUCTIONS = f"""
 You write one short lesson for a university course, based only on the given passages.
-Start with a concept card: the one idea of the lesson in two to four sentences, with one
-formula if it helps. Teach the idea in general, and show it in several different
-situations rather than staying with one example from the passages. Then write 8 to 12
-exercises that go from recognising the idea (multiple choice, true or false, matching)
-to using it (filling a blank, ordering steps). Use at least four of the five exercise
-types.
+Start with a concept card that teaches the one idea of the lesson in general. Students
+read it on a phone, so lay it out in short lines:
+- one or two plain sentences that state the idea, with its key term in **bold**;
+- if a formula is central, on its own line between double dollar signs, like $$P(A)$$;
+- then two to four lines that start with "- ", each one short example or rule from a
+  different situation, rather than staying with one example from the passages.
+Bold only key terms, and give an English term in parentheses at most once.
+
+Then write 8 to 12 exercises that go from recognising the idea (multiple choice, true or
+false, matching) to using it (filling a blank, ordering steps). Use at least four of the
+five exercise types.
 
 Every exercise must have one clear answer that follows from the passages. You may use
 new numbers or examples when the method is in the passages. Wrong options should be
 mistakes students really make. Don't mention the passages, since students don't see
 them. Write in the course language and keep standard terms as the course uses them.
-Write every formula in LaTeX between dollar signs, such as $n!$.
+Write every formula in LaTeX between dollar signs, such as $n!$. Keep each explanation
+to one to three short sentences; put a calculation on its own line if it is long.
 
 A calculator checks the calculations you list with each exercise. It knows only numbers,
 + - * / **, parentheses, pi, e, sqrt, exp, log (natural), sin, cos, tan, factorial(n),
