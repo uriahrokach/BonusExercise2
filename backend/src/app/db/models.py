@@ -332,6 +332,8 @@ class AgentRun(Base):
     model: Mapped[str]
     prompt_version: Mapped[int]
     cost_usd: Mapped[Decimal | None]
+    # The tokens of each call to Claude, as CallTokens fields.
+    calls: Mapped[list[dict]] = mapped_column(JSONB, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

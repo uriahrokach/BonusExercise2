@@ -835,6 +835,8 @@ export interface components {
             exercises_held_back: number;
             /** Cost Usd */
             cost_usd: number;
+            /** Tokens */
+            tokens: components["schemas"]["StepTokensOutput"][];
         };
         /**
          * Role
@@ -897,6 +899,24 @@ export interface components {
             xp: number;
             /** Streak */
             streak: number;
+        };
+        /** StepTokensOutput */
+        StepTokensOutput: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "planner" | "reshaper" | "writer" | "reviewer" | "rewrite";
+            /** Calls */
+            calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Cache Read Tokens */
+            cache_read_tokens: number;
+            /** Cache Write Tokens */
+            cache_write_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
         };
         /** TimezoneInput */
         TimezoneInput: {

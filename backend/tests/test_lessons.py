@@ -53,6 +53,32 @@ def test_lessons_are_saved_with_their_sources_and_cost(
         "lessons_ready": 2,
         "exercises_held_back": 2,
         "cost_usd": 0.5,
+        "tokens": [
+            {
+                "step": "planner",
+                "calls": 1,
+                "input_tokens": 5000,
+                "cache_read_tokens": 0,
+                "cache_write_tokens": 0,
+                "output_tokens": 800,
+            },
+            {
+                "step": "writer",
+                "calls": 2,
+                "input_tokens": 8000,
+                "cache_read_tokens": 6000,
+                "cache_write_tokens": 0,
+                "output_tokens": 5000,
+            },
+            {
+                "step": "reviewer",
+                "calls": 2,
+                "input_tokens": 6000,
+                "cache_read_tokens": 0,
+                "cache_write_tokens": 0,
+                "output_tokens": 600,
+            },
+        ],
     }
     exercises = load_exercises(settings.database_url, phase)
     assert len(exercises) == 12

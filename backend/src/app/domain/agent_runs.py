@@ -1,3 +1,5 @@
+from dataclasses import asdict
+
 from pydantic_ai.exceptions import (
     AgentRunError,
     ModelAuthenticationError,
@@ -21,6 +23,7 @@ def record_run[Output](
             model=result.model,
             prompt_version=result.prompt_version,
             cost_usd=result.cost_usd,
+            calls=[asdict(call) for call in result.calls],
         )
     )
 

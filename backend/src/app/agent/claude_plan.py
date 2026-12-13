@@ -23,6 +23,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.usage import RequestUsage
 
 TIMEOUT_SECONDS = 15 * 60
 
@@ -48,7 +49,10 @@ def build_plan_model(model: str, effort: str) -> Model:
         except (OSError, TimeoutError, ValueError) as error:
             raise ModelAPIError(model, f"Claude Code failed: {error!r}") from error
         check_result(model, result)
-        return ModelResponse(parts=[TextPart(json.dumps(result["structured_output"]))])
+        return ModelResponse(
+            parts=[TextPart(json.dumps(result["structured_output"]))],
+            usage=read_usage(result),
+        )
 
     # A name without a listed price, since the plan has no cost per request.
     return FunctionModel(answer, model_name=f"plan:{model}")
@@ -71,6 +75,19 @@ async def run_claude_code(arguments: list[str], prompt: str) -> dict:
         if process.returncode is None:
             process.kill()
     return json.loads(output)
+
+
+def read_usage(result: dict) -> RequestUsage:
+    """The tokens Claude Code reports, counted the way the API's are."""
+    usage = result.get("usage", {})
+    cache_read = usage.get("cache_read_input_tokens", 0)
+    cache_write = usage.get("cache_creation_input_tokens", 0)
+    return RequestUsage(
+        input_tokens=usage.get("input_tokens", 0) + cache_read + cache_write,
+        cache_read_tokens=cache_read,
+        cache_write_tokens=cache_write,
+        output_tokens=usage.get("output_tokens", 0),
+    )
 
 
 def check_result(model: str, result: dict) -> None:

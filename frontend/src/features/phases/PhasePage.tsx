@@ -77,7 +77,7 @@ function FeedbackView({ phase }: { phase: Phase }) {
 }
 
 function ProgressView({ progress }: { progress: Phase["progress"] }) {
-  const { lessons, lessons_ready, exercises_held_back, cost_usd } = progress;
+  const { lessons, lessons_ready, exercises_held_back, cost_usd, tokens } = progress;
 
   return (
     <div className="flex flex-col gap-1 text-sm text-muted empty:hidden">
@@ -95,8 +95,62 @@ function ProgressView({ progress }: { progress: Phase["progress"] }) {
         <p>Exercises left out because they failed their checks: {exercises_held_back}</p>
       )}
       {cost_usd > 0 && <p>AI cost: ${cost_usd.toFixed(2)}</p>}
+      {tokens.length > 0 && <TokensView tokens={tokens} />}
     </div>
   );
+}
+
+const STEP_NAMES = {
+  planner: "Planner",
+  reshaper: "Planner, with your feedback",
+  writer: "Writer",
+  reviewer: "Reviewer",
+  rewrite: "Writer, fixing",
+};
+
+function TokensView({ tokens }: { tokens: Phase["progress"]["tokens"] }) {
+  return (
+    <details>
+      <summary className="cursor-pointer">
+        Tokens: {formatTokens(sumOf(tokens, "input_tokens"))} read,{" "}
+        {formatTokens(sumOf(tokens, "output_tokens"))} written
+      </summary>
+      <table className="mt-2 w-full text-start tabular-nums">
+        <thead>
+          <tr className="text-xs">
+            <th className="text-start font-semibold">Step</th>
+            <th className="text-end font-semibold">Calls</th>
+            <th className="text-end font-semibold">Read</th>
+            <th className="text-end font-semibold">From cache</th>
+            <th className="text-end font-semibold">Written</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tokens.map((step) => (
+            <tr key={step.step}>
+              <td>{STEP_NAMES[step.step]}</td>
+              <td className="text-end">{step.calls}</td>
+              <td className="text-end">{formatTokens(step.input_tokens)}</td>
+              <td className="text-end">{formatTokens(step.cache_read_tokens)}</td>
+              <td className="text-end">{formatTokens(step.output_tokens)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-xs">Written includes Claude's thinking.</p>
+    </details>
+  );
+}
+
+function sumOf(
+  tokens: Phase["progress"]["tokens"],
+  key: "input_tokens" | "output_tokens",
+): number {
+  return tokens.reduce((total, step) => total + step[key], 0);
+}
+
+function formatTokens(count: number): string {
+  return count < 1000 ? String(count) : `${(count / 1000).toFixed(1)}k`;
 }
 
 function UnitView({ unit }: { unit: Unit }) {

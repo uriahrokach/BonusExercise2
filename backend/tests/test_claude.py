@@ -54,17 +54,19 @@ def script(*answers: BaseModel) -> tuple[FunctionModel, list[str]]:
     return FunctionModel(answer), prompts
 
 
+LESSON_REQUEST = LessonRequest(
+    course_title="הסתברות",
+    language="he",
+    instructions="More proofs",
+    unit_title="Week 1",
+    goal="Count orders",
+    passages=PASSAGES,
+)
+
+
 def write(*answers: BaseModel) -> tuple[WrittenLesson, list[str]]:
     model, prompts = script(*answers)
-    request = LessonRequest(
-        course_title="הסתברות",
-        language="he",
-        instructions="More proofs",
-        unit_title="Week 1",
-        goal="Count orders",
-        passages=PASSAGES,
-    )
-    return asyncio.run(build_lesson_step(model)(request)).output, prompts
+    return asyncio.run(build_lesson_step(model)(LESSON_REQUEST)).output, prompts
 
 
 def test_lesson_without_problems_is_kept_as_written() -> None:
@@ -91,6 +93,20 @@ def test_only_exercises_with_problems_are_rewritten_and_checked_again() -> None:
     assert "Exercise 2: Two right answers" in prompts[2]
     assert "Exercise 2:" in prompts[3]
     assert "Exercise 1:" not in prompts[3]
+
+
+def test_tokens_are_counted_for_each_call() -> None:
+    model, _ = script(
+        DRAFT,
+        Review(problems=[Problem(number=2, problem="Two right answers")]),
+        Replacements(replacements=[Replacement(number=2, exercise=EXERCISES[0])]),
+        Review(problems=[]),
+    )
+    result = asyncio.run(build_lesson_step(model)(LESSON_REQUEST))
+
+    steps = [call.step for call in result.calls]
+    assert steps == ["writer", "reviewer", "rewrite", "reviewer"]
+    assert all(call.input_tokens and call.output_tokens for call in result.calls)
 
 
 def test_exercise_is_held_back_after_two_failed_rewrites() -> None:

@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -29,6 +29,17 @@ class UnitOutput(BaseModel):
     lessons: list[LessonOutput]
 
 
+class StepTokensOutput(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    step: Literal["planner", "reshaper", "writer", "reviewer", "rewrite"]
+    calls: int
+    input_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    output_tokens: int
+
+
 class ProgressOutput(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -36,6 +47,8 @@ class ProgressOutput(BaseModel):
     lessons_ready: int
     exercises_held_back: int
     cost_usd: float
+    # Totals for each step, in the order it first ran.
+    tokens: list[StepTokensOutput]
 
 
 class PhaseInput(BaseModel):

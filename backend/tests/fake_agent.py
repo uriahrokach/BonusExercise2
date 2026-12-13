@@ -10,7 +10,7 @@ from app.agent.outline import (
     OutlineRequest,
     UnitPlan,
 )
-from app.agent.result import AgentResult
+from app.agent.result import AgentResult, CallTokens
 from app.exercises import AnyExercise
 from app.exercises.fill_blank import FillBlank
 from app.exercises.match_pairs import MatchPairs, Pair
@@ -84,7 +84,7 @@ async def propose_outline(request: OutlineRequest) -> AgentResult[Outline]:
         )
         for material in request.materials
     ]
-    return AgentResult(Outline(units=units), "fake", 1, Decimal("0.10"))
+    return AgentResult(Outline(units=units), "fake", 1, Decimal("0.10"), [PLANNER_CALL])
 
 
 def reshape(request: OutlineRequest) -> AgentResult[Outline]:
@@ -108,6 +108,11 @@ def reshape(request: OutlineRequest) -> AgentResult[Outline]:
     return AgentResult(outline, "fake", 1, Decimal("0.10"))
 
 
+PLANNER_CALL = CallTokens("planner", 5000, 0, 0, 800)
+WRITER_CALL = CallTokens("writer", 4000, 3000, 0, 2500)
+REVIEWER_CALL = CallTokens("reviewer", 3000, 0, 0, 300)
+
+
 async def write_lesson(request: LessonRequest) -> AgentResult[WrittenLesson]:
     """One exercise of every type, and one more that failed its checks."""
     ids = [passage.chunk_id for passage in request.passages]
@@ -117,4 +122,4 @@ async def write_lesson(request: LessonRequest) -> AgentResult[WrittenLesson]:
     ]
     exercises.append(exercises[0].model_copy(update={"problem": "Unclear"}))
     lesson = WrittenLesson(concept_card="$n!$", exercises=exercises)
-    return AgentResult(lesson, "fake", 1, Decimal("0.20"))
+    return AgentResult(lesson, "fake", 1, Decimal("0.20"), [WRITER_CALL, REVIEWER_CALL])

@@ -11,6 +11,7 @@ from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext
 from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
 from pydantic_ai.providers.anthropic import AnthropicProvider
+from pydantic_ai.usage import RunUsage
 
 from app.agent.claude_plan import build_plan_model
 from app.agent.lesson import (
@@ -30,7 +31,7 @@ from app.agent.outline import (
     ShortText,
     UnitPlan,
 )
-from app.agent.result import AgentResult
+from app.agent.result import AgentResult, CallTokens
 from app.domain.calculator import has_result
 from app.exercises import AnyExercise
 from app.exercises.base import Calculation, Text
@@ -258,7 +259,14 @@ def build_outline_step(model: Model) -> ProposeOutline:
             ],
             changes=changes,
         )
-        return AgentResult(outline, model.model_name, PROMPT_VERSION, run.usage.cost)
+        step = "reshaper" if request.feedback else "planner"
+        return AgentResult(
+            outline,
+            model.model_name,
+            PROMPT_VERSION,
+            run.usage.cost,
+            [count_tokens(step, run.usage)],
+        )
 
     return propose_outline
 
@@ -309,6 +317,7 @@ def build_lesson_step(model: Model) -> WriteLesson:
     async def write_lesson(request: LessonRequest) -> AgentResult[WrittenLesson]:
         written = await writer.run(describe_task(request))
         costs = [written.usage.cost]
+        calls = [count_tokens("writer", written.usage)]
         exercises = dict(enumerate(written.output.exercises, start=1))
         unchecked = exercises
         history = written.all_messages()
@@ -316,6 +325,7 @@ def build_lesson_step(model: Model) -> WriteLesson:
         for rewrites_left in range(MAX_REWRITES, -1, -1):
             review = await reviewer.run(describe_exercises(request, unchecked))
             costs.append(review.usage.cost)
+            calls.append(count_tokens("reviewer", review.usage))
             problems = (
                 {
                     item.number: item.problem
@@ -333,6 +343,7 @@ def build_lesson_step(model: Model) -> WriteLesson:
                 message_history=history,
             )
             costs.append(rewritten.usage.cost)
+            calls.append(count_tokens("rewrite", rewritten.usage))
             history = rewritten.all_messages()
             # An exercise the writer skipped is reviewed again as it was.
             unchecked = {number: exercises[number] for number in problems} | {
@@ -353,7 +364,9 @@ def build_lesson_step(model: Model) -> WriteLesson:
                 for number, exercise in exercises.items()
             ],
         )
-        return AgentResult(lesson, model.model_name, PROMPT_VERSION, add_costs(costs))
+        return AgentResult(
+            lesson, model.model_name, PROMPT_VERSION, add_costs(costs), calls
+        )
 
     return write_lesson
 
@@ -487,6 +500,16 @@ def pick_chunk_ids(passages: list[Passage], numbers: list[int]) -> list[UUID]:
         for number in dict.fromkeys(numbers)
         if number in by_number
     ]
+
+
+def count_tokens(step: str, usage: RunUsage) -> CallTokens:
+    return CallTokens(
+        step=step,
+        input_tokens=usage.input_tokens,
+        cache_read_tokens=usage.cache_read_tokens,
+        cache_write_tokens=usage.cache_write_tokens,
+        output_tokens=usage.output_tokens,
+    )
 
 
 def add_costs(costs: list[Decimal | None]) -> Decimal | None:

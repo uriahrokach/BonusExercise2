@@ -64,6 +64,24 @@ def test_answer_comes_from_claude_code_without_the_api_key(folder: Path) -> None
     assert "must-not-be-charged" not in (folder / "environment").read_text()
 
 
+def test_tokens_are_counted_like_the_api_counts_them(folder: Path) -> None:
+    usage = {
+        "input_tokens": 10,
+        "cache_read_input_tokens": 300,
+        "cache_creation_input_tokens": 50,
+        "output_tokens": 40,
+    }
+    result = {"is_error": False, "structured_output": {"total": 5}, "usage": usage}
+    (folder / "result").write_text(json.dumps(result))
+
+    run = asyncio.run(build_agent().run("2 and 3"))
+
+    assert run.usage.input_tokens == 360
+    assert run.usage.cache_read_tokens == 300
+    assert run.usage.cache_write_tokens == 50
+    assert run.usage.output_tokens == 40
+
+
 def test_earlier_messages_are_sent_again(folder: Path) -> None:
     result = {"is_error": False, "structured_output": {"total": 5}}
     (folder / "result").write_text(json.dumps(result))

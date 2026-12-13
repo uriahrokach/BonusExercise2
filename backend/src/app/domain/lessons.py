@@ -34,11 +34,24 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
+class StepTokens:
+    """The tokens of all calls of one step, such as every writer call in a phase."""
+
+    step: str
+    calls: int = 0
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    output_tokens: int = 0
+
+
+@dataclass
 class Progress:
     lessons: int
     lessons_ready: int
     exercises_held_back: int
     cost_usd: float
+    tokens: list[StepTokens]
 
 
 async def start_building(db: AsyncSession, phase: Phase, outline: Outline) -> None:
@@ -144,15 +157,33 @@ async def get_progress(db: AsyncSession, phase_id: UUID) -> Progress:
         .join(Unit)
         .where(Unit.phase_id == phase_id, Exercise.problem.is_not(None))
     )
-    cost = await db.scalar(
-        select(func.sum(AgentRun.cost_usd)).where(AgentRun.phase_id == phase_id)
-    )
+    runs = (
+        await db.scalars(
+            select(AgentRun)
+            .where(AgentRun.phase_id == phase_id)
+            .order_by(AgentRun.created_at)
+        )
+    ).all()
+    known_costs = [run.cost_usd for run in runs if run.cost_usd is not None]
     return Progress(
         lessons=len(statuses),
         lessons_ready=statuses.count(LessonStatus.READY),
         exercises_held_back=held_back or 0,
-        cost_usd=float(cost or 0),
+        cost_usd=float(sum(known_costs)),
+        tokens=add_tokens([call for run in runs for call in run.calls]),
     )
+
+
+def add_tokens(calls: list[dict]) -> list[StepTokens]:
+    steps: dict[str, StepTokens] = {}
+    for call in calls:
+        total = steps.setdefault(call["step"], StepTokens(call["step"]))
+        total.calls += 1
+        total.input_tokens += call["input_tokens"]
+        total.cache_read_tokens += call["cache_read_tokens"]
+        total.cache_write_tokens += call["cache_write_tokens"]
+        total.output_tokens += call["output_tokens"]
+    return list(steps.values())
 
 
 async def process_next_lesson(db: AsyncSession, write_lesson: WriteLesson) -> bool:
