@@ -39,7 +39,7 @@ from app.exercises.base import Calculation
 from fake_agent import EXERCISES
 
 PASSAGES = [Passage(chunk_id=uuid4(), page=n, text=f"text {n}") for n in (1, 2)]
-DRAFT = LessonDraft(concept_card="Card", exercises=(EXERCISES * 2)[:8])
+DRAFT = LessonDraft(concept_card="Card", exercises=(EXERCISES * 2)[:6])
 
 
 def script(*answers: BaseModel) -> tuple[FunctionModel, list[str]]:

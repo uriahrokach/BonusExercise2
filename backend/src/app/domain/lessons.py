@@ -27,7 +27,7 @@ from app.domain.agent_runs import describe_failure, record_run
 from app.domain.learning import list_exercises
 
 # With fewer good exercises, a lesson is too short to be worth publishing.
-MIN_EXERCISES = 5
+MIN_EXERCISES = 4
 TOO_FEW_EXERCISES = "Too many exercises in a lesson failed their checks."
 
 logger = logging.getLogger(__name__)

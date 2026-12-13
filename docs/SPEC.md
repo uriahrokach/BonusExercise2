@@ -28,7 +28,7 @@ A course is a tree: course → phase → unit → lesson → exercise. Material 
 | Material | An uploaded source file, chunked and indexed | Week 3 slides (PDF), tirgul sheet, lecture recording transcript |
 | Phase | A batch of units built from one upload round; versioned | Phase 2: weeks 4–6 |
 | Unit | One topic, usually one course week | Week 4: eigenvalues |
-| Lesson | A 3–7 minute session of 8–15 exercises with one learning goal | Compute eigenvalues of a 2×2 matrix |
+| Lesson | A 3–7 minute session of 5–7 exercises with one learning goal | Compute eigenvalues of a 2×2 matrix |
 | Exercise | One interactive item of a given type, with answer, explanation and source citation | Order the steps of finding the characteristic polynomial |
 | Concept tag | A skill the exercise trains; drives review and weak-spot tracking | `eigenvalue.characteristic-poly` |
 | Challenge | A weekly set of harder, multi-step problems across recent units | Week 4 challenge: 5 problems, 30 minutes |
@@ -62,7 +62,7 @@ Courses can be **forked**: a friend taking the same course next year copies the 
 
 ## Lessons and exercise types
 
-A lesson is 8–15 exercises, 3–7 minutes, with one learning goal. It opens with a 20-second "concept card", then moves from recognition to production to application.
+A lesson is 5–7 exercises, 3–7 minutes, with one learning goal. Each exercise takes real thought, so a lesson has fewer than a language app would, and a unit has 3–5 lessons. It opens with a 20-second "concept card", then moves from recognition to production to application.
 
 Lesson structure:
 

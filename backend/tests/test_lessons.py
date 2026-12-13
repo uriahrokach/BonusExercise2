@@ -90,7 +90,7 @@ def test_lesson_with_too_few_good_exercises_fails_but_its_cost_counts(
 ) -> None:
     async def write_poorly(request: LessonRequest) -> AgentResult[WrittenLesson]:
         result = await fake_agent.write_lesson(request)
-        result.output.exercises = result.output.exercises[1:]
+        result.output.exercises = result.output.exercises[2:]
         return AgentResult(result.output, "fake", 1, Decimal("0.20"))
 
     run_worker(settings, storage, write_lesson=write_poorly)

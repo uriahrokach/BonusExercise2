@@ -39,13 +39,15 @@ from app.exercises.base import Calculation, Text
 # Opus wrote good lessons too, but at about $0.23 each.
 MODEL = "claude-sonnet-5-5"
 # Raise this when changing the instructions, so each result can be traced to them.
-PROMPT_VERSION = 4
+PROMPT_VERSION = 5
 # Includes the model's thinking. Much more would require streaming.
 MAX_TOKENS = 20_000
 # Sonnet thinks harder by default, and thinking is most of the cost.
 EFFORT = "medium"
 MAX_REWRITES = 2
-MAX_LESSONS = 11
+MAX_LESSONS = 5
+MIN_EXERCISES = 5
+MAX_EXERCISES = 7
 LANGUAGES = {"en": "English", "he": "Hebrew"}
 
 MATERIAL_RULES = """
@@ -61,12 +63,13 @@ Every course has the same structure: one unit per course week, in order, named a
 main topic of that week. All files of a week belong to the same unit: the lecture
 introduces the ideas, and the tirgul and homework show how they are used.
 
-A unit has 8 to {MAX_LESSONS} lessons of 3 to 7 minutes, or fewer if the week has too
-little material. Give the spirit of the week, not an index of it. First decide which few
-ideas a student should still remember a month later, and build the lessons around them.
-Merge closely related ideas into one lesson, and leave out side topics, administrative
-details and anything that matters only for one exercise. Order lessons so that each
-builds on the ones before it.
+A unit has 3 to {MAX_LESSONS} lessons of 3 to 7 minutes, or fewer if the week has too
+little material. Students should move through the week quickly. Give the spirit of the
+week, not an index of it. First decide which few ideas a student should still remember a
+month later, and build the lessons around them. Merge closely related ideas into one
+lesson, and leave out side topics, administrative details, definitions a university
+student already knows and anything that matters only for one exercise. Order lessons so
+that each builds on the ones before it.
 
 A lesson is about one idea that is useful in many problems. Its goal is a plain title of
 two to seven words that names the idea, such as "Counting ordered arrangements" or "When
@@ -103,16 +106,25 @@ read it on a phone, so lay it out in short lines:
   different situation, rather than staying with one example from the passages.
 Bold only key terms, and give an English term in parentheses at most once.
 
-Then write 8 to 12 exercises that go from recognising the idea (multiple choice, true or
-false, matching) to using it (filling a blank, ordering steps). Use at least four of the
-five exercise types.
+Then write {MIN_EXERCISES} to {MAX_EXERCISES} exercises. Each one takes real thought,
+unlike a quick language drill, so fewer good exercises are better than many easy ones.
+Begin with at most one that checks the idea itself; every other exercise should need a
+step of reasoning or a short calculation, and they should get harder as the lesson goes
+on. Use at least three of the five exercise types. Leave out:
+- anything a student can answer without the idea of the lesson, such as whether rolling
+  a 6 on a die is possible;
+- an exercise that is answered with the same thought as another one in the lesson;
+- fine points of wording or notation that a student can't use in a problem.
 
-Every exercise must have one clear answer that follows from the passages. You may use
-new numbers or examples when the method is in the passages. Wrong options should be
-mistakes students really make. Don't mention the passages, since students don't see
-them. Write in the course language and keep standard terms as the course uses them.
-Write every formula in LaTeX between dollar signs, such as $n!$. Keep each explanation
-to one to three short sentences; put a calculation on its own line if it is long.
+Every exercise must have one clear answer that follows from the passages. Say exactly
+what is asked: a true or false statement must be plainly true or plainly false as
+written, and steps to order must form a real procedure, named in the question, where
+each step needs the one before it. You may use new numbers or examples when the method
+is in the passages. Wrong options should be mistakes students really make. Don't mention
+the passages, since students don't see them. Write in the course language and keep
+standard terms as the course uses them. Write every formula in LaTeX between dollar
+signs, such as $n!$. Keep each explanation to one to three short sentences; put a
+calculation on its own line if it is long.
 
 A calculator checks the calculations you list with each exercise. It knows only numbers,
 + - * / **, parentheses, pi, e, sqrt, exp, log (natural), sin, cos, tan, factorial(n),
@@ -126,8 +138,10 @@ You check exercises for a university course before students see them. Solve each
 yourself before looking at the marked answer. Report an exercise only if it has a real
 problem: the marked answer is wrong, another answer is also right, the passages don't
 support it, a number in the answer is missing from its listed calculations or differs
-from them, or a student couldn't tell what is being asked. Say what is wrong in one or
-two sentences, precisely enough to fix it. Don't report matters of taste.
+from them, a student couldn't tell what is being asked, it can be answered without the
+idea of the lesson, or it asks the same thing as another exercise in the lesson. Say
+what is wrong in one or two sentences, precisely enough to fix it. Don't report matters
+of taste.
 {MATERIAL_RULES}"""
 
 
@@ -169,7 +183,10 @@ class ReshapedOutline(BaseModel):
 
 class LessonDraft(BaseModel):
     concept_card: Text
-    exercises: Annotated[list[AnyExercise], Field(min_length=8, max_length=12)]
+    exercises: Annotated[
+        list[AnyExercise],
+        Field(min_length=MIN_EXERCISES, max_length=MAX_EXERCISES),
+    ]
 
 
 class Replacement(BaseModel):
