@@ -51,6 +51,7 @@ Flow for one update:
 Versioning rules:
 
 - The owner can replace a phase and choose which files the new version uses. The old version stays until the new one is ready, then it is archived: learners keep their XP and start the new lessons from the beginning. The owner can also discard a phase at any time.
+- The owner can tell the AI what to change in a published phase, in their own words. The AI plans a new version that keeps the lessons the feedback doesn't concern, rewrites the ones it does (seeing the current version), and tells the owner what it changed. Learners who finished a lesson have also finished its new versions.
 - A published lesson never changes in place. A fix creates lesson version 2; learners who finished v1 keep their progress, and changed exercises go into their review queue.
 - Corrections from new material (e.g. the lecturer fixed a slide) are shown to the owner as proposed patches to earlier phases.
 - Members can flag any exercise (wrong answer, unclear, off-topic). Flags go to the owner and to an auto-fix attempt.

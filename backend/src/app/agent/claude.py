@@ -1,5 +1,7 @@
 """The pipeline's AI steps, run by Claude through Pydantic AI."""
 
+import json
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -18,6 +20,8 @@ from app.agent.lesson import (
     WrittenLesson,
 )
 from app.agent.outline import (
+    CurrentLesson,
+    KeptLesson,
     LessonPlan,
     Outline,
     OutlineRequest,
@@ -34,7 +38,7 @@ from app.exercises.base import Calculation, Text
 # Opus wrote good lessons too, but at about $0.23 each.
 MODEL = "claude-sonnet-5-5"
 # Raise this when changing the instructions, so each result can be traced to them.
-PROMPT_VERSION = 2
+PROMPT_VERSION = 3
 # Includes the model's thinking. Much more would require streaming.
 MAX_TOKENS = 20_000
 # Sonnet thinks harder by default, and thinking is most of the cost.
@@ -72,6 +76,21 @@ Give each lesson one to three concept tags in English, such as
 "eigenvalue.characteristic-poly", and the numbers of the passages that explain its idea
 or use it. Write titles and goals in the course language.
 {MATERIAL_RULES}"""
+
+RESHAPE_INSTRUCTIONS = f"""{OUTLINE_INSTRUCTIONS}
+The course already has the lessons below, and the course owner has feedback on them.
+Plan the new version. Do what the feedback asks, even where it differs from the
+structure above, and leave everything else alone: students may have finished those
+lessons. You can keep, change, add, move, merge, split and drop lessons.
+
+Keep a lesson that needs no change by giving only its number. For a lesson that needs to
+change, plan it in full and give the number of the lesson it improves; for a new lesson,
+leave that number empty. Its writer sees the lesson it improves but not the feedback, so
+say in the notes precisely what to change and what to leave as it is.
+
+Finally tell the owner in one to three plain sentences what you changed, in the language
+of the feedback. If you couldn't do something, say why.
+"""
 
 WRITER_INSTRUCTIONS = f"""
 You write one short lesson for a university course, based only on the given passages.
@@ -120,6 +139,27 @@ class OutlineIdea(BaseModel):
     units: Annotated[list[UnitIdea], Field(min_length=1)]
 
 
+class KeptIdea(BaseModel):
+    keep: int
+
+
+class ChangedIdea(LessonIdea):
+    improves: int | None
+    notes: Text
+
+
+class ReshapedUnit(BaseModel):
+    title: ShortText
+    lessons: Annotated[
+        list[KeptIdea | ChangedIdea], Field(min_length=1, max_length=MAX_LESSONS)
+    ]
+
+
+class ReshapedOutline(BaseModel):
+    units: Annotated[list[ReshapedUnit], Field(min_length=1)]
+    changes: Text
+
+
 class LessonDraft(BaseModel):
     concept_card: Text
     exercises: Annotated[list[AnyExercise], Field(min_length=8, max_length=12)]
@@ -154,49 +194,96 @@ def build_model(billing: Literal["api", "plan"], api_key: str) -> Model:
 
 
 def build_outline_step(model: Model) -> ProposeOutline:
-    agent = Agent(
+    planner = Agent(
         model,
         output_type=NativeOutput(OutlineIdea),
         instructions=OUTLINE_INSTRUCTIONS,
-        deps_type=int,
+        deps_type=OutlineRequest,
+        retries=2,
+    )
+    reshaper = Agent(
+        model,
+        output_type=NativeOutput(ReshapedOutline),
+        instructions=RESHAPE_INSTRUCTIONS,
+        deps_type=OutlineRequest,
         retries=2,
     )
 
-    @agent.output_validator
-    def check_passage_numbers(
-        context: RunContext[int], idea: OutlineIdea
+    @planner.output_validator
+    def check_outline(
+        context: RunContext[OutlineRequest], idea: OutlineIdea
     ) -> OutlineIdea:
-        numbers = {
-            n for unit in idea.units for item in unit.lessons for n in item.passages
-        }
-        if unknown := numbers - set(range(1, context.deps + 1)):
-            raise ModelRetry(f"There are no passages numbered {sorted(unknown)}.")
+        lessons = [lesson for unit in idea.units for lesson in unit.lessons]
+        check_passage_numbers(lessons, context.deps)
+        return idea
+
+    @reshaper.output_validator
+    def check_reshaped_outline(
+        context: RunContext[OutlineRequest], idea: ReshapedOutline
+    ) -> ReshapedOutline:
+        lessons = [lesson for unit in idea.units for lesson in unit.lessons]
+        changed = [lesson for lesson in lessons if isinstance(lesson, ChangedIdea)]
+        kept = [lesson.keep for lesson in lessons if isinstance(lesson, KeptIdea)]
+        check_passage_numbers(changed, context.deps)
+        used = {lesson.improves for lesson in changed if lesson.improves is not None}
+        current = range(1, len(context.deps.current_lessons) + 1)
+        if unknown := (used | set(kept)) - set(current):
+            raise ModelRetry(f"There are no lessons numbered {sorted(unknown)}.")
+        if len(set(kept)) < len(kept):
+            raise ModelRetry("A lesson can be kept only once.")
         return idea
 
     async def propose_outline(request: OutlineRequest) -> AgentResult[Outline]:
-        passages = [
-            item for material in request.materials for item in material.passages
-        ]
-        run = await agent.run(describe_materials(request), deps=len(passages))
+        task = describe_materials(request)
+        if request.feedback:
+            task = f"{task}\n\n{describe_feedback(request)}"
+            run = await reshaper.run(task, deps=request)
+            changes = run.output.changes
+        else:
+            run = await planner.run(task, deps=request)
+            changes = None
         outline = Outline(
             units=[
                 UnitPlan(
                     title=unit.title,
-                    lessons=[
-                        LessonPlan(
-                            goal=lesson.goal,
-                            concept_tags=lesson.concept_tags,
-                            source_chunk_ids=pick_chunk_ids(passages, lesson.passages),
-                        )
-                        for lesson in unit.lessons
-                    ],
+                    lessons=[plan_lesson(request, lesson) for lesson in unit.lessons],
                 )
                 for unit in run.output.units
-            ]
+            ],
+            changes=changes,
         )
         return AgentResult(outline, model.model_name, PROMPT_VERSION, run.usage.cost)
 
     return propose_outline
+
+
+def list_passages(request: OutlineRequest) -> list[Passage]:
+    return [item for material in request.materials for item in material.passages]
+
+
+def check_passage_numbers(
+    lessons: Sequence[LessonIdea], request: OutlineRequest
+) -> None:
+    numbers = {number for lesson in lessons for number in lesson.passages}
+    if unknown := numbers - set(range(1, len(list_passages(request)) + 1)):
+        raise ModelRetry(f"There are no passages numbered {sorted(unknown)}.")
+
+
+def plan_lesson(
+    request: OutlineRequest, idea: LessonIdea | KeptIdea
+) -> LessonPlan | KeptLesson:
+    if isinstance(idea, KeptIdea):
+        return KeptLesson(lesson_id=request.current_lessons[idea.keep - 1].id)
+    plan = LessonPlan(
+        goal=idea.goal,
+        concept_tags=idea.concept_tags,
+        source_chunk_ids=pick_chunk_ids(list_passages(request), idea.passages),
+    )
+    if isinstance(idea, ChangedIdea):
+        plan.notes = idea.notes
+        if idea.improves is not None:
+            plan.previous_id = request.current_lessons[idea.improves - 1].id
+    return plan
 
 
 def build_lesson_step(model: Model) -> WriteLesson:
@@ -214,8 +301,7 @@ def build_lesson_step(model: Model) -> WriteLesson:
     )
 
     async def write_lesson(request: LessonRequest) -> AgentResult[WrittenLesson]:
-        task = describe_lesson(request)
-        written = await writer.run(task)
+        written = await writer.run(describe_task(request))
         costs = [written.usage.cost]
         exercises = dict(enumerate(written.output.exercises, start=1))
         unchecked = exercises
@@ -285,6 +371,40 @@ def describe_lesson(request: LessonRequest) -> str:
             f"Unit: {request.unit_title}\nLesson goal: {request.goal}",
             describe_passages(request.passages),
         ]
+    )
+
+
+def describe_task(request: LessonRequest) -> str:
+    """What the writer gets. The reviewer judges the lesson without the notes."""
+    parts = [describe_lesson(request)]
+    if request.previous:
+        parts.append(
+            "This lesson improves the current version below. Keep what the notes don't "
+            f"ask to change.\n{describe_current_lesson(request.previous)}"
+        )
+    if request.notes:
+        parts.append(f"Notes from the planner: {request.notes}")
+    return "\n\n".join(parts)
+
+
+def describe_feedback(request: OutlineRequest) -> str:
+    lessons = [
+        f"Current lesson {number}, in the unit {lesson.unit_title}:\n"
+        f"{describe_current_lesson(lesson)}"
+        for number, lesson in enumerate(request.current_lessons, start=1)
+    ]
+    return "\n\n".join(
+        [*lessons, f"Feedback from the course owner: {request.feedback}"]
+    )
+
+
+def describe_current_lesson(lesson: CurrentLesson) -> str:
+    exercises = [
+        f"Exercise {number}: {json.dumps(exercise, ensure_ascii=False)}"
+        for number, exercise in enumerate(lesson.exercises, start=1)
+    ]
+    return "\n".join(
+        [f"Goal: {lesson.goal}", f"Concept card: {lesson.concept_card}", *exercises]
     )
 
 

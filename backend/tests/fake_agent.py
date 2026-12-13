@@ -3,7 +3,13 @@
 from decimal import Decimal
 
 from app.agent.lesson import LessonRequest, WrittenExercise, WrittenLesson
-from app.agent.outline import LessonPlan, Outline, OutlineRequest, UnitPlan
+from app.agent.outline import (
+    KeptLesson,
+    LessonPlan,
+    Outline,
+    OutlineRequest,
+    UnitPlan,
+)
 from app.agent.result import AgentResult
 from app.exercises import AnyExercise
 from app.exercises.fill_blank import FillBlank
@@ -62,6 +68,8 @@ EXERCISES: list[AnyExercise] = [
 
 async def propose_outline(request: OutlineRequest) -> AgentResult[Outline]:
     """One unit per file, with one lesson per passage."""
+    if request.feedback:
+        return reshape(request)
     units = [
         UnitPlan(
             title=material.filename,
@@ -77,6 +85,27 @@ async def propose_outline(request: OutlineRequest) -> AgentResult[Outline]:
         for material in request.materials
     ]
     return AgentResult(Outline(units=units), "fake", 1, Decimal("0.10"))
+
+
+def reshape(request: OutlineRequest) -> AgentResult[Outline]:
+    """Keeps the first lesson and improves the others."""
+    first, *others = request.current_lessons
+    chunk_id = request.materials[0].passages[0].chunk_id
+    improved = [
+        LessonPlan(
+            goal=f"{lesson.goal}, better",
+            concept_tags=["tag"],
+            source_chunk_ids=[chunk_id],
+            notes=request.feedback,
+            previous_id=lesson.id,
+        )
+        for lesson in others
+    ]
+    unit = UnitPlan(
+        title="Reshaped", lessons=[KeptLesson(lesson_id=first.id), *improved]
+    )
+    outline = Outline(units=[unit], changes="Improved the later lessons.")
+    return AgentResult(outline, "fake", 1, Decimal("0.10"))
 
 
 async def write_lesson(request: LessonRequest) -> AgentResult[WrittenLesson]:

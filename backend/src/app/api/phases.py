@@ -1,8 +1,9 @@
+from collections.abc import Sequence
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -43,11 +44,20 @@ class PhaseInput(BaseModel):
     replaces: UUID | None = None
 
 
+class FeedbackInput(BaseModel):
+    feedback: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]
+
+
 class PhaseOutput(BaseModel):
     id: UUID
     number: int
     status: PhaseStatus
     error: str | None
+    # What the owner asked to change, and what the AI did about it.
+    feedback: str
+    changes: str | None
     material_ids: list[UUID]
     # Empty until the worker has planned the lessons.
     units: list[UnitOutput]
@@ -75,11 +85,7 @@ async def get_phases(db: SessionDep, owner: OwnerDep) -> list[PhaseOutput]:
 
 @router.post("/courses/{course_id}/phases", status_code=201)
 async def start_phase(data: PhaseInput, db: SessionDep, owner: OwnerDep) -> PhaseOutput:
-    # One at a time per course, so that two phases can't be started together.
-    await db.get_one(Course, owner.course_id, with_for_update=True)
-    existing = await phases.list_phases(db, owner.course_id)
-    if any(phase.status != PhaseStatus.PUBLISHED for phase in existing):
-        raise HTTPException(409, "Finish or discard the current phase first")
+    existing = await list_finished_phases(db, owner.course_id)
     others = [phase for phase in existing if phase.id != data.replaces]
     if data.replaces and len(others) == len(existing):
         raise HTTPException(409, "The phase to replace is no longer in the course")
@@ -100,6 +106,34 @@ async def start_phase(data: PhaseInput, db: SessionDep, owner: OwnerDep) -> Phas
     db.add(phase)
     await db.commit()
     return await to_output(db, phase)
+
+
+@router.post("/phases/{phase_id}/feedback", status_code=201)
+async def give_feedback(
+    data: FeedbackInput, db: SessionDep, phase: OwnedPhaseDep
+) -> PhaseOutput:
+    """Have the AI make a new version, which keeps the lessons that were fine."""
+    if phase not in await list_finished_phases(db, phase.course_id):
+        raise HTTPException(409, "The phase is no longer in the course")
+    new_version = Phase(
+        course_id=phase.course_id,
+        number=phase.number,
+        materials=list(phase.materials),
+        feedback=data.feedback,
+    )
+    db.add(new_version)
+    await db.commit()
+    return await to_output(db, new_version)
+
+
+async def list_finished_phases(db: AsyncSession, course_id: UUID) -> Sequence[Phase]:
+    """The published phases, after checking that no other phase is in the works."""
+    # One at a time per course, so that two phases can't be started together.
+    await db.get_one(Course, course_id, with_for_update=True)
+    existing = await phases.list_phases(db, course_id)
+    if any(phase.status != PhaseStatus.PUBLISHED for phase in existing):
+        raise HTTPException(409, "Finish or discard the current phase first")
+    return existing
 
 
 @router.post("/phases/{phase_id}/retry")
@@ -129,6 +163,8 @@ async def to_output(db: AsyncSession, phase: Phase) -> PhaseOutput:
             "number": phase.number,
             "status": phase.status,
             "error": phase.error,
+            "feedback": phase.feedback,
+            "changes": phase.changes,
             "material_ids": [material.id for material in phase.materials],
             "units": await lessons.list_units(db, phase.id),
             "progress": await lessons.get_progress(db, phase.id),

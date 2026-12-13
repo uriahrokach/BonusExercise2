@@ -9,6 +9,7 @@ import { ErrorMessage } from "../../components/ErrorMessage";
 import { ProgressBar } from "../../components/ProgressBar";
 import { materialsQuery } from "../materials/materials";
 import { CreateLessonsSheet } from "./CreateLessonsSheet";
+import { FeedbackSheet } from "./FeedbackSheet";
 import { getPhaseName, type Phase, phasesQuery, STATUS_LABELS, type Unit } from "./phases";
 
 interface PhasePageProps {
@@ -46,10 +47,30 @@ export function PhasePage({ courseId, phaseId }: PhasePageProps) {
           Each lesson takes a minute or two. You can leave this page and come back.
         </p>
       )}
+      {phase?.feedback && <FeedbackView phase={phase} />}
       {phase && <ProgressView progress={phase.progress} />}
       {phases && !phase && <p className="text-sm text-muted">This phase no longer exists.</p>}
       {phase?.units.map((unit, index) => <UnitView key={index} unit={unit} />)}
       {phases && phase && <PhaseActions courseId={courseId} phase={phase} phases={phases} />}
+    </div>
+  );
+}
+
+function FeedbackView({ phase }: { phase: Phase }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl bg-background p-4 text-sm">
+      <p className="font-semibold">Your feedback</p>
+      <p dir="auto" className="whitespace-pre-line">
+        {phase.feedback}
+      </p>
+      {phase.changes && (
+        <>
+          <p className="font-semibold">What Claude changed</p>
+          <p dir="auto" className="whitespace-pre-line">
+            {phase.changes}
+          </p>
+        </>
+      )}
     </div>
   );
 }
@@ -133,7 +154,7 @@ function PhaseActions({ courseId, phase, phases }: PhaseActionsProps) {
           Try again
         </Button>
       )}
-      {isPublished && <ReplacePhase courseId={courseId} phase={phase} phases={phases} />}
+      {isPublished && <ChangePhase courseId={courseId} phase={phase} phases={phases} />}
       <ConfirmButton
         title={isPublished ? `Remove phase ${phase.number}?` : "Discard these lessons?"}
         text={
@@ -151,16 +172,25 @@ function PhaseActions({ courseId, phase, phases }: PhaseActionsProps) {
   );
 }
 
-function ReplacePhase({ courseId, phase, phases }: PhaseActionsProps) {
+function ChangePhase({ courseId, phase, phases }: PhaseActionsProps) {
   const { data: materials } = useQuery(materialsQuery(courseId));
+  const [isGivingFeedback, setIsGivingFeedback] = useState(false);
   const [isReplacing, setIsReplacing] = useState(false);
 
   // Only one phase can be built at a time.
   if (phases.some((other) => other.status !== "published")) return null;
   return (
     <>
-      <Button disabled={!materials} onClick={() => setIsReplacing(true)}>
-        Replace these lessons
+      <Button onClick={() => setIsGivingFeedback(true)}>Tell Claude what to change</Button>
+      {isGivingFeedback && (
+        <FeedbackSheet
+          courseId={courseId}
+          phase={phase}
+          onClose={() => setIsGivingFeedback(false)}
+        />
+      )}
+      <Button variant="secondary" disabled={!materials} onClick={() => setIsReplacing(true)}>
+        Replace with other files
       </Button>
       {materials && isReplacing && (
         <CreateLessonsSheet

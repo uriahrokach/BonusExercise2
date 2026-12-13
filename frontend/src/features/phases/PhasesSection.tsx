@@ -62,7 +62,7 @@ function NewFiles({ courseId, phases }: { courseId: string; phases: Phase[] }) {
     return (
       <p className="text-sm text-muted">
         {phases.length > 0
-          ? "Add material above to create more lessons, or open a phase to replace it."
+          ? "Add material above to create more lessons, or open a phase to change it."
           : "Add material above to create lessons."}
       </p>
     );

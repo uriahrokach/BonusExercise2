@@ -6,7 +6,7 @@ from pydantic_ai.exceptions import ModelAuthenticationError, ModelOverloadedErro
 
 import fake_agent
 from app.agent.lesson import LessonRequest, WrittenLesson
-from app.agent.outline import Outline, OutlineRequest
+from app.agent.outline import KeptLesson, Outline, OutlineRequest, UnitPlan
 from app.agent.result import AgentResult
 from app.config import Settings
 from app.storage import Storage
@@ -23,6 +23,7 @@ from helpers import (
 )
 
 PHASES = "/api/v1/phases"
+FEEDBACK = {"feedback": "Make it harder"}
 
 
 async def refuse(request: OutlineRequest) -> AgentResult[Outline]:
@@ -279,3 +280,83 @@ def test_only_the_owner_can_see_and_change_phases(
         assert client.post(f"{course}/phases", json=data).status_code == status
         assert client.post(f"{failed_phase}/retry").status_code == status
         assert client.delete(failed_phase).status_code == status
+        assert (
+            client.post(f"{failed_phase}/feedback", json=FEEDBACK).status_code == status
+        )
+
+
+def test_feedback_rewrites_only_the_lessons_it_concerns(
+    client: TestClient, course: str, settings: Settings, storage: Storage
+) -> None:
+    old = start_phase(client, course, settings, storage)
+    run_worker(settings, storage)
+    [old_unit] = client.get(f"{course}/path").json()
+    outlines: list[OutlineRequest] = []
+    written: list[LessonRequest] = []
+
+    async def propose(request: OutlineRequest) -> AgentResult[Outline]:
+        outlines.append(request)
+        return await fake_agent.propose_outline(request)
+
+    async def write(request: LessonRequest) -> AgentResult[WrittenLesson]:
+        written.append(request)
+        return await fake_agent.write_lesson(request)
+
+    response = client.post(f"{old}/feedback", json={"feedback": " Make it harder "})
+    assert response.status_code == 201
+    new = response.json()
+    assert (new["number"], new["feedback"]) == (1, "Make it harder")
+    run_worker(settings, storage, propose_outline=propose, write_lesson=write)
+
+    [request] = outlines
+    assert request.feedback == "Make it harder"
+    assert [lesson.goal for lesson in request.current_lessons] == ["Page 1", "Page 2"]
+    assert len(request.current_lessons[0].exercises) == 5
+    [lesson] = written
+    assert (lesson.goal, lesson.notes) == ("Page 2, better", "Make it harder")
+    assert lesson.previous and lesson.previous.goal == "Page 2"
+
+    [phase] = client.get(f"{course}/phases").json()
+    assert (phase["id"], phase["status"]) == (new["id"], "published")
+    assert phase["changes"] == "Improved the later lessons."
+    # Only the new lesson and the plan are paid for.
+    assert phase["progress"]["cost_usd"] == 0.3
+    [unit] = client.get(f"{course}/path").json()
+    assert [item["goal"] for item in unit["lessons"]] == ["Page 1", "Page 2, better"]
+    assert unit["lessons"][0]["exercises"] == old_unit["lessons"][0]["exercises"]
+    assert unit["lessons"][0]["id"] != old_unit["lessons"][0]["id"]
+
+
+def test_feedback_that_only_drops_lessons_needs_no_writing(
+    client: TestClient, course: str, settings: Settings, storage: Storage
+) -> None:
+    old = start_phase(client, course, settings, storage)
+    run_worker(settings, storage)
+
+    async def keep_first(request: OutlineRequest) -> AgentResult[Outline]:
+        kept = KeptLesson(lesson_id=request.current_lessons[0].id)
+        outline = Outline(units=[UnitPlan(title="Short", lessons=[kept])])
+        return AgentResult(outline, "fake", 1, None)
+
+    async def never_write(request: LessonRequest) -> AgentResult[WrittenLesson]:
+        raise AssertionError("Nothing should be written")
+
+    client.post(f"{old}/feedback", json=FEEDBACK)
+    run_worker(settings, storage, propose_outline=keep_first, write_lesson=never_write)
+
+    [phase] = client.get(f"{course}/phases").json()
+    assert phase["status"] == "published"
+    [unit] = client.get(f"{course}/path").json()
+    assert [item["goal"] for item in unit["lessons"]] == ["Page 1"]
+
+
+def test_feedback_is_only_for_a_published_phase_with_nothing_else_in_the_works(
+    client: TestClient, course: str, settings: Settings, storage: Storage
+) -> None:
+    phase = start_phase(client, course, settings, storage)
+    assert client.post(f"{phase}/feedback", json=FEEDBACK).status_code == 409
+    run_worker(settings, storage)
+
+    assert client.post(f"{phase}/feedback", json={"feedback": "  "}).status_code == 422
+    assert client.post(f"{phase}/feedback", json=FEEDBACK).status_code == 201
+    assert client.post(f"{phase}/feedback", json=FEEDBACK).status_code == 409

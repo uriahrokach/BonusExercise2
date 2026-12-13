@@ -333,6 +333,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phases/{phase_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Feedback
+         * @description Have the AI make a new version, which keeps the lessons that were fine.
+         */
+        post: operations["give_feedback_api_v1_phases__phase_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/phases/{phase_id}/retry": {
         parameters: {
             query?: never;
@@ -495,6 +515,11 @@ export interface components {
             /** Instructions */
             instructions: string;
             role: components["schemas"]["Role"];
+        };
+        /** FeedbackInput */
+        FeedbackInput: {
+            /** Feedback */
+            feedback: string;
         };
         /** FillBlankPayload */
         FillBlankPayload: {
@@ -745,6 +770,10 @@ export interface components {
             status: components["schemas"]["PhaseStatus"];
             /** Error */
             error: string | null;
+            /** Feedback */
+            feedback: string;
+            /** Changes */
+            changes: string | null;
             /** Material Ids */
             material_ids: string[];
             /** Units */
@@ -1615,6 +1644,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PhaseInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhaseOutput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    give_feedback_api_v1_phases__phase_id__feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                phase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackInput"];
             };
         };
         responses: {

@@ -24,7 +24,7 @@ from app.db.models import (
     phase_materials,
 )
 from app.domain.agent_runs import describe_failure, record_run
-from app.domain.lessons import start_building
+from app.domain.lessons import list_current_lessons, start_building
 
 logger = logging.getLogger(__name__)
 
@@ -118,4 +118,6 @@ async def build_request(db: AsyncSession, phase: Phase) -> OutlineRequest:
             )
             for material, pairs in groupby(rows, key=lambda pair: pair[0])
         ],
+        feedback=phase.feedback,
+        current_lessons=await list_current_lessons(db, phase) if phase.feedback else [],
     )

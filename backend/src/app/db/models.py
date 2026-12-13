@@ -177,6 +177,10 @@ class Phase(Base):
     )
     # Why the AI's work failed, worded for the owner.
     error: Mapped[str | None]
+    # What the owner wanted to change in the phase that this one replaces.
+    feedback: Mapped[str] = mapped_column(server_default="")
+    # What the AI changed because of the feedback, worded for the owner.
+    changes: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -224,6 +228,12 @@ class Lesson(Base):
     )
     # The idea shown before the exercises. Missing until the lesson is written.
     concept_card: Mapped[str | None]
+    # What the writer should do, when the owner's feedback led to this lesson.
+    notes: Mapped[str] = mapped_column(server_default="")
+    # The lesson this is a new version of. Who finished that one has finished this one.
+    previous_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("lessons.id", ondelete="SET NULL"), index=True
+    )
 
     unit: Mapped[Unit] = relationship(back_populates="lessons")
 

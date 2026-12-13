@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.agent.outline import Passage
+from app.agent.outline import CurrentLesson, Passage
 from app.agent.result import AgentResult
 from app.exercises import AnyExercise
 
@@ -18,6 +18,9 @@ class LessonRequest(BaseModel):
     unit_title: str
     goal: str
     passages: list[Passage]
+    # Set when the lesson is written because of the owner's feedback.
+    notes: str = ""
+    previous: CurrentLesson | None = None
 
 
 class WrittenExercise(BaseModel):

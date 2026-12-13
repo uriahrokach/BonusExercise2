@@ -10,19 +10,30 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.agent.claude import (
     MAX_LESSONS,
+    ChangedIdea,
+    KeptIdea,
     LessonDraft,
     LessonIdea,
     OutlineIdea,
     Problem,
     Replacement,
     Replacements,
+    ReshapedOutline,
+    ReshapedUnit,
     Review,
     UnitIdea,
     build_lesson_step,
     build_outline_step,
 )
 from app.agent.lesson import LessonRequest, WrittenLesson
-from app.agent.outline import OutlineRequest, Passage, SourceMaterial
+from app.agent.outline import (
+    CurrentLesson,
+    KeptLesson,
+    LessonPlan,
+    OutlineRequest,
+    Passage,
+    SourceMaterial,
+)
 from app.db.models import MaterialKind
 from app.exercises.base import Calculation
 from fake_agent import EXERCISES
@@ -157,5 +168,78 @@ def test_outline_with_unknown_passages_is_sent_back() -> None:
     )
     outline = asyncio.run(build_outline_step(model)(request)).output
 
-    assert outline.units[0].lessons[0].source_chunk_ids == [PASSAGES[1].chunk_id]
+    [lesson] = outline.units[0].lessons
+    assert isinstance(lesson, LessonPlan)
+    assert lesson.source_chunk_ids == [PASSAGES[1].chunk_id]
     assert "no passages numbered [3]" in prompts[1]
+
+
+CURRENT = [
+    CurrentLesson(
+        id=uuid4(),
+        unit_title="Week 1",
+        goal=f"Lesson {n}",
+        concept_card="Card",
+        exercises=[{"type": "fill_blank", "content": {"text": f"secret {n}"}}],
+    )
+    for n in (1, 2)
+]
+
+
+def test_feedback_keeps_and_improves_current_lessons() -> None:
+    def reshaped(keep: int) -> ReshapedOutline:
+        changed = ChangedIdea(
+            goal="Harder",
+            concept_tags=["tag"],
+            passages=[2],
+            improves=2,
+            notes="Harder",
+        )
+        lessons = [KeptIdea(keep=keep), changed]
+        return ReshapedOutline(
+            units=[ReshapedUnit(title="Unit", lessons=lessons)], changes="Harder now"
+        )
+
+    model, prompts = script(reshaped(3), reshaped(1))
+    request = OutlineRequest(
+        course_title="Course",
+        language="en",
+        instructions="",
+        materials=[
+            SourceMaterial(
+                filename="1.pdf", kind=MaterialKind.LECTURE, week=1, passages=PASSAGES
+            )
+        ],
+        feedback="Make lesson 2 harder",
+        current_lessons=CURRENT,
+    )
+    outline = asyncio.run(build_outline_step(model)(request)).output
+
+    assert "Make lesson 2 harder" in prompts[0]
+    assert "secret 2" in prompts[0]
+    assert "no lessons numbered [3]" in prompts[1]
+    assert outline.changes == "Harder now"
+    kept, changed = outline.units[0].lessons
+    assert kept == KeptLesson(lesson_id=CURRENT[0].id)
+    assert isinstance(changed, LessonPlan)
+    assert (changed.previous_id, changed.notes) == (CURRENT[1].id, "Harder")
+    assert changed.source_chunk_ids == [PASSAGES[1].chunk_id]
+
+
+def test_writer_sees_the_lesson_it_improves_and_the_reviewer_does_not() -> None:
+    model, prompts = script(DRAFT, Review(problems=[]))
+    request = LessonRequest(
+        course_title="Course",
+        language="en",
+        instructions="",
+        unit_title="Week 1",
+        goal="Harder",
+        passages=PASSAGES,
+        notes="Use bigger numbers",
+        previous=CURRENT[1],
+    )
+    asyncio.run(build_lesson_step(model)(request))
+
+    writer, reviewer = prompts
+    assert "Use bigger numbers" in writer and "secret 2" in writer
+    assert "Use bigger numbers" not in reviewer and "secret 2" not in reviewer

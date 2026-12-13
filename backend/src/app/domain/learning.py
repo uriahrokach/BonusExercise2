@@ -48,12 +48,16 @@ async def list_published_lessons(db: AsyncSession, course_id: UUID) -> Sequence[
 
 
 async def find_finished_lesson_ids(db: AsyncSession, user_id: UUID) -> set[UUID]:
-    ids = await db.scalars(
-        select(LessonRun.lesson_id).where(
-            LessonRun.user_id == user_id, LessonRun.finished_at.is_not(None)
-        )
+    """The lessons the user finished, and all later versions of them."""
+    finished = (
+        select(LessonRun.lesson_id)
+        .where(LessonRun.user_id == user_id, LessonRun.finished_at.is_not(None))
+        .cte("finished", recursive=True)
     )
-    return set(ids)
+    finished = finished.union(
+        select(Lesson.id).where(Lesson.previous_id == finished.c.lesson_id)
+    )
+    return set(await db.scalars(select(finished.c.lesson_id)))
 
 
 def find_next_lesson(

@@ -228,3 +228,23 @@ def test_streak_days_follow_the_users_time_zone(
 def test_unknown_time_zone_is_rejected(client: TestClient, course: str) -> None:
     unknown = {"timezone": "Mars/Olympus"}
     assert client.put("/api/v1/me/timezone", json=unknown).status_code == 422
+
+
+def test_new_version_of_a_finished_lesson_stays_finished(
+    client: TestClient,
+    course: str,
+    settings: Settings,
+    lessons: list[str],
+    storage: Storage,
+) -> None:
+    first = solve(client, lessons[0])
+    [phase] = client.get(f"{course}/phases").json()
+    client.post(f"/api/v1/phases/{phase['id']}/feedback", json={"feedback": "More"})
+    run_worker(settings, storage)
+
+    assert get_states(client, course) == ["done", "open"]
+    [unit] = client.get(f"{course}/path").json()
+    kept = f"/api/v1/lessons/{unit['lessons'][0]['id']}"
+    # Its XP was earned in the first version.
+    assert solve(client, kept)["xp"] == 0
+    assert client.get(STATS).json()["xp"] == first["xp"]

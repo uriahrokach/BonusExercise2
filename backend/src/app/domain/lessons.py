@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager, selectinload
 
 from app.agent.lesson import LessonRequest, WriteLesson, WrittenLesson
-from app.agent.outline import Outline, Passage
+from app.agent.outline import CurrentLesson, KeptLesson, Outline, Passage
 from app.db.models import (
     AgentRun,
     Chunk,
@@ -22,6 +22,7 @@ from app.db.models import (
     Unit,
 )
 from app.domain.agent_runs import describe_failure, record_run
+from app.domain.learning import list_exercises
 
 # With fewer good exercises, a lesson is too short to be worth publishing.
 MIN_EXERCISES = 5
@@ -44,11 +45,50 @@ async def start_building(db: AsyncSession, phase: Phase, outline: Outline) -> No
         unit = Unit(phase_id=phase.id, position=unit_position, title=unit_plan.title)
         db.add(unit)
         await db.flush()
-        db.add_all(
-            Lesson(unit_id=unit.id, position=position, **plan.model_dump())
-            for position, plan in enumerate(unit_plan.lessons)
-        )
+        for position, plan in enumerate(unit_plan.lessons):
+            if isinstance(plan, KeptLesson):
+                await copy_lesson(db, plan.lesson_id, unit, position)
+            else:
+                db.add(Lesson(unit_id=unit.id, position=position, **plan.model_dump()))
+    phase.changes = outline.changes
     phase.status = PhaseStatus.BUILDING
+    # There is nothing to write when the feedback only moved or removed lessons.
+    await finish_phase_if_done(db, phase)
+
+
+async def copy_lesson(
+    db: AsyncSession, lesson_id: UUID, unit: Unit, position: int
+) -> None:
+    """Copied, because the published phase it comes from never changes."""
+    lesson = await db.get_one(Lesson, lesson_id)
+    copy = Lesson(
+        unit_id=unit.id,
+        position=position,
+        goal=lesson.goal,
+        concept_tags=lesson.concept_tags,
+        source_chunk_ids=lesson.source_chunk_ids,
+        status=LessonStatus.READY,
+        concept_card=lesson.concept_card,
+        previous_id=lesson.id,
+    )
+    db.add(copy)
+    await db.flush()
+    exercises = await db.scalars(
+        select(Exercise).where(Exercise.lesson_id == lesson.id)
+    )
+    db.add_all(
+        Exercise(
+            lesson_id=copy.id,
+            position=exercise.position,
+            type=exercise.type,
+            payload=exercise.payload,
+            answer=exercise.answer,
+            explanation=exercise.explanation,
+            source_chunk_ids=exercise.source_chunk_ids,
+            problem=exercise.problem,
+        )
+        for exercise in exercises
+    )
 
 
 async def retry_phase(db: AsyncSession, phase: Phase) -> None:
@@ -143,8 +183,48 @@ async def process_next_lesson(db: AsyncSession, write_lesson: WriteLesson) -> bo
     return True
 
 
+async def list_current_lessons(db: AsyncSession, phase: Phase) -> list[CurrentLesson]:
+    """The published lessons that this phase will replace."""
+    lessons = await db.scalars(
+        select(Lesson)
+        .join(Lesson.unit)
+        .join(Unit.phase)
+        .where(
+            Phase.course_id == phase.course_id,
+            Phase.number == phase.number,
+            Phase.status == PhaseStatus.PUBLISHED,
+        )
+        .options(contains_eager(Lesson.unit))
+        .order_by(Unit.position, Lesson.position)
+    )
+    return [await describe_lesson(db, lesson) for lesson in lessons.all()]
+
+
+async def describe_lesson(db: AsyncSession, lesson: Lesson) -> CurrentLesson:
+    return CurrentLesson(
+        id=lesson.id,
+        unit_title=lesson.unit.title,
+        goal=lesson.goal,
+        concept_card=lesson.concept_card or "",
+        exercises=[
+            {
+                "type": exercise.type,
+                "content": exercise.payload,
+                "answer": exercise.answer,
+                "explanation": exercise.explanation,
+            }
+            for exercise in await list_exercises(db, lesson.id)
+        ],
+    )
+
+
 async def build_request(db: AsyncSession, lesson: Lesson) -> LessonRequest:
     phase = lesson.unit.phase
+    previous = await db.scalar(
+        select(Lesson)
+        .where(Lesson.id == lesson.previous_id)
+        .options(selectinload(Lesson.unit))
+    )
     course = await db.get_one(Course, phase.course_id)
     chunks = await db.scalars(
         select(Chunk).where(Chunk.id.in_(lesson.source_chunk_ids))
@@ -162,6 +242,8 @@ async def build_request(db: AsyncSession, lesson: Lesson) -> LessonRequest:
             )
             for chunk_id in lesson.source_chunk_ids
         ],
+        notes=lesson.notes,
+        previous=await describe_lesson(db, previous) if previous else None,
     )
 
 
