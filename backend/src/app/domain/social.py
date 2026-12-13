@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     Attempt,
+    Challenge,
+    ChallengeEntry,
     Friendship,
     FriendshipStatus,
     Lesson,
@@ -36,6 +38,8 @@ class Activity:
     unit_title: str
     is_perfect: bool
     finished_at: datetime
+    # Set for a finished weekly challenge, whose title is then in lesson_goal.
+    challenge_score: int | None = None
 
 
 async def find_friendship(db: AsyncSession, a: UUID, b: UUID) -> Friendship | None:
@@ -142,6 +146,17 @@ async def rank_week(
         .group_by(LessonRun.user_id)
     )
     xp = {user_id: total for user_id, total in rows}
+    challenge_rows = await db.execute(
+        select(ChallengeEntry.user_id, ChallengeEntry.xp)
+        .join(Challenge)
+        .where(
+            Challenge.course_id == course_id,
+            ChallengeEntry.finished_at >= since,
+            ChallengeEntry.user_id.in_([user.id for user in users]),
+        )
+    )
+    for user_id, entry_xp in challenge_rows:
+        xp[user_id] = xp.get(user_id, 0) + entry_xp
     standings = [Standing(user, xp.get(user.id, 0)) for user in users]
     return sorted(standings, key=lambda item: (-item.xp, item.user.display_name))
 
@@ -170,8 +185,31 @@ async def list_activity(
         .order_by(LessonRun.finished_at.desc())
         .limit(FEED_LENGTH)
     )
-    return [
+    lessons = [
         Activity(by_id[run.user_id], goal, unit_title, is_perfect, run.finished_at)
         for run, goal, unit_title, is_perfect in rows
         if run.finished_at
     ]
+    entries = await db.execute(
+        select(ChallengeEntry, Challenge.title)
+        .join(Challenge)
+        .where(
+            Challenge.course_id == course_id,
+            ChallengeEntry.finished_at >= since,
+            ChallengeEntry.user_id.in_(list(by_id)),
+        )
+    )
+    challenges = [
+        Activity(
+            by_id[entry.user_id],
+            title or "",
+            "",
+            entry.score == 100,
+            entry.finished_at,
+            entry.score,
+        )
+        for entry, title in entries
+        if entry.finished_at
+    ]
+    activity = sorted(lessons + challenges, key=lambda item: item.finished_at)
+    return activity[::-1][:FEED_LENGTH]

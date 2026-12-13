@@ -4,6 +4,7 @@ import { api, unwrap } from "../../api/client";
 import { Button } from "../../components/Button";
 import { ConfirmButton } from "../../components/ConfirmButton";
 import { ErrorMessage } from "../../components/ErrorMessage";
+import { Initial } from "../../components/Initial";
 import { useCurrentCourse } from "../courses/queries";
 import {
   type Activity,
@@ -137,7 +138,9 @@ function Feed({ courseId }: { courseId: string }) {
     <section className="flex flex-col gap-2">
       <h2 className="font-heading text-lg font-bold">Activity</h2>
       {feed.length === 0 ? (
-        <p className="text-sm text-muted">Finished lessons of the last two weeks show up here.</p>
+        <p className="text-sm text-muted">
+          Finished lessons and challenges of the last two weeks show up here.
+        </p>
       ) : (
         <ul className="flex flex-col gap-2">
           {feed.map((activity) => (
@@ -159,11 +162,21 @@ function ActivityRow({ activity }: { activity: Activity }) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p>
           <bdi className="font-semibold">{activity.is_you ? "You" : activity.display_name}</bdi>{" "}
-          finished <bdi className="font-semibold">{activity.lesson_goal}</bdi>
-          {activity.is_perfect && " with no mistakes"}
+          {activity.challenge_score === null ? (
+            <>
+              finished <bdi className="font-semibold">{activity.lesson_goal}</bdi>
+              {activity.is_perfect && " with no mistakes"}
+            </>
+          ) : (
+            <>
+              scored <span className="font-semibold">{activity.challenge_score}</span> in the
+              weekly challenge
+            </>
+          )}
         </p>
         <p className="text-xs text-muted">
-          <bdi>{activity.unit_title}</bdi> · {timeAgo(activity.finished_at)}
+          <bdi>{activity.challenge_score === null ? activity.unit_title : activity.lesson_goal}</bdi>{" "}
+          · {timeAgo(activity.finished_at)}
         </p>
       </div>
     </li>
@@ -277,17 +290,6 @@ function PersonRow({ courseId, person }: { courseId: string; person: Person }) {
         <ErrorMessage>That didn't work. Try again.</ErrorMessage>
       )}
     </li>
-  );
-}
-
-function Initial({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-social-soft text-sm font-bold text-social-text"
-    >
-      {name.slice(0, 1).toUpperCase()}
-    </span>
   );
 }
 

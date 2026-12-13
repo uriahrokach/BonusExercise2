@@ -11,8 +11,9 @@ export function getPageTransition(change: {
 }): string[] | false {
   const { fromLocation, toLocation, pathChanged } = change;
   if (!fromLocation || !pathChanged) return false;
-  if (toLocation.pathname.includes("/lessons/")) return ["open-lesson"];
-  if (fromLocation.pathname.includes("/lessons/")) return ["close-lesson"];
+  const isPlayer = (path: string) => /\/(lessons|challenges)\//.test(path);
+  if (isPlayer(toLocation.pathname)) return ["open-lesson"];
+  if (isPlayer(fromLocation.pathname)) return ["close-lesson"];
   if (toLocation.pathname.includes("/phases/")) return ["forward"];
   if (fromLocation.pathname.includes("/phases/")) return ["back"];
   return [];

@@ -60,6 +60,8 @@ class Activity(BaseModel):
     unit_title: str
     is_perfect: bool
     finished_at: datetime
+    # Set for a finished weekly challenge, whose title is then in lesson_goal.
+    challenge_score: int | None
 
 
 def describe_relation(friendship: Friendship | None, user_id: UUID) -> Relation | None:
@@ -238,6 +240,7 @@ async def get_feed(
             unit_title=item.unit_title,
             is_perfect=item.is_perfect,
             finished_at=item.finished_at,
+            challenge_score=item.challenge_score,
         )
         for item in await social.list_activity(db, membership.course_id, users)
     ]

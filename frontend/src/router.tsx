@@ -14,6 +14,10 @@ import { LoadingPage } from "./components/LoadingPage";
 import { LoginPage } from "./components/LoginPage";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PlaceholderPage } from "./components/PlaceholderPage";
+import { ChallengePage } from "./features/challenge/ChallengePage";
+import { ChallengeFailedPage, ChallengePlayPage } from "./features/challenge/ChallengePlayPage";
+import { startChallenge } from "./features/challenge/queries";
+import { SolutionsPage } from "./features/challenge/SolutionsPage";
 import { CoursePage } from "./features/courses/CoursePage";
 import { CoursesPage } from "./features/courses/CoursesPage";
 import { JoinPage } from "./features/courses/JoinPage";
@@ -114,6 +118,35 @@ const lessonRoute = createRoute({
   errorComponent: () => <LessonFailedPage {...lessonRoute.useParams()} />,
 });
 
+const challengePlayRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/courses/$courseId/challenges/$challengeId",
+  // Opening the page starts the clock, so nothing else may load it.
+  preload: false,
+  gcTime: 0,
+  shouldReload: false,
+  loader: async ({ context, params }) => {
+    const [sheet] = await Promise.all([
+      startChallenge(params.challengeId),
+      context.queryClient.ensureQueryData(coursesQuery),
+    ]);
+    return sheet;
+  },
+  component: () => (
+    <ChallengePlayPage
+      courseId={challengePlayRoute.useParams().courseId}
+      sheet={challengePlayRoute.useLoaderData()}
+    />
+  ),
+  errorComponent: () => <ChallengeFailedPage {...challengePlayRoute.useParams()} />,
+});
+
+const solutionsRoute = createRoute({
+  getParentRoute: () => courseRoute,
+  path: "/challenge/$challengeId/solutions",
+  component: () => <SolutionsPage {...solutionsRoute.useParams()} />,
+});
+
 const phaseRoute = createRoute({
   getParentRoute: () => courseRoute,
   path: "/phases/$phaseId",
@@ -127,6 +160,7 @@ const routeTree = rootRoute.addChildren([
     coursesRoute,
     joinRoute,
     lessonRoute,
+    challengePlayRoute,
     courseRoute.addChildren([
       createRoute({
         getParentRoute: () => courseRoute,
@@ -143,8 +177,9 @@ const routeTree = rootRoute.addChildren([
       createRoute({
         getParentRoute: () => courseRoute,
         path: "/challenge",
-        component: () => <PlaceholderPage title="Challenge" />,
+        component: () => <ChallengePage {...courseRoute.useParams()} />,
       }),
+      solutionsRoute,
       createRoute({
         getParentRoute: () => courseRoute,
         path: "/friends",

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api import (
     auth,
+    challenges,
     courses,
     health,
     invites,
@@ -48,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         phases,
         learning,
         social,
+        challenges,
     ):
         app.include_router(area.router, prefix="/api/v1")
     return app

@@ -6,13 +6,20 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext
 from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
 from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.usage import RunUsage
 
+from app.agent.challenge import (
+    ChallengeRequest,
+    WriteChallenge,
+    WrittenChallenge,
+    WrittenProblem,
+    WrittenStep,
+)
 from app.agent.claude_plan import build_plan_model
 from app.agent.lesson import (
     LessonRequest,
@@ -48,6 +55,10 @@ MAX_REWRITES = 2
 MAX_LESSONS = 5
 MIN_EXERCISES = 5
 MAX_EXERCISES = 7
+MIN_PROBLEMS = 4
+MAX_PROBLEMS = 6
+# A challenge reads every passage of two units, so each extra round costs more.
+MAX_CHALLENGE_REWRITES = 1
 LANGUAGES = {"en": "English", "he": "Hebrew"}
 
 MATERIAL_RULES = """
@@ -96,6 +107,26 @@ Finally tell the owner in one to three plain sentences what you changed, in the 
 of the feedback. If you couldn't do something, say why.
 """
 
+EXERCISE_RULES = """
+Every exercise must have one clear answer that follows from the passages. Say exactly
+what is asked: a true or false statement must be plainly true or plainly false as
+written, and steps to order must form a real procedure, named in the question, where
+each step needs the one before it. You may use new numbers or examples when the method
+is in the passages. Wrong options should be mistakes students really make. Don't mention
+the passages, since students don't see them. Write in the course language and keep
+standard terms as the course uses them. Write every formula in LaTeX between dollar
+signs, such as $n!$. Keep each explanation to one to three short sentences; put a
+calculation on its own line if it is long.
+"""
+
+CALCULATOR_RULES = """
+A calculator checks the calculations you list with each exercise. It knows only numbers,
++ - * / **, parentheses, pi, e, sqrt, exp, log (natural), sin, cos, tan, factorial(n),
+comb(n, k) and perm(n, k). Put the working in the expression and the number the exercise
+gives in the result, for example "factorial(5) / factorial(3)" and "20". Write results
+exactly, such as "1/52", or as decimals with at least three significant digits.
+"""
+
 WRITER_INSTRUCTIONS = f"""
 You write one short lesson for a university course, based only on the given passages.
 Start with a concept card that teaches the one idea of the lesson in general. Students
@@ -115,23 +146,7 @@ on. Use at least three of the five exercise types. Leave out:
   a 6 on a die is possible;
 - an exercise that is answered with the same thought as another one in the lesson;
 - fine points of wording or notation that a student can't use in a problem.
-
-Every exercise must have one clear answer that follows from the passages. Say exactly
-what is asked: a true or false statement must be plainly true or plainly false as
-written, and steps to order must form a real procedure, named in the question, where
-each step needs the one before it. You may use new numbers or examples when the method
-is in the passages. Wrong options should be mistakes students really make. Don't mention
-the passages, since students don't see them. Write in the course language and keep
-standard terms as the course uses them. Write every formula in LaTeX between dollar
-signs, such as $n!$. Keep each explanation to one to three short sentences; put a
-calculation on its own line if it is long.
-
-A calculator checks the calculations you list with each exercise. It knows only numbers,
-+ - * / **, parentheses, pi, e, sqrt, exp, log (natural), sin, cos, tan, factorial(n),
-comb(n, k) and perm(n, k). Put the working in the expression and the number the exercise
-gives in the result, for example "factorial(5) / factorial(3)" and "20". Write results
-exactly, such as "1/52", or as decimals with at least three significant digits.
-{MATERIAL_RULES}"""
+{EXERCISE_RULES}{CALCULATOR_RULES}{MATERIAL_RULES}"""
 
 REVIEWER_INSTRUCTIONS = f"""
 You check exercises for a university course before students see them. Solve each one
@@ -142,6 +157,38 @@ from them, a student couldn't tell what is being asked, it can be answered witho
 idea of the lesson, or it asks the same thing as another exercise in the lesson. Say
 what is wrong in one or two sentences, precisely enough to fix it. Don't report matters
 of taste.
+{MATERIAL_RULES}"""
+
+CHALLENGE_WRITER_INSTRUCTIONS = f"""
+You write the weekly challenge of a university course: {MIN_PROBLEMS} to {MAX_PROBLEMS}
+exam-style problems on the units below, which students solve on a phone in 30 minutes.
+They are harder than the lessons, which taught the goals listed with the units. Give the
+challenge a short title in the course language that names its main topics.
+
+A problem describes a situation in its setup and asks about it in 2 to 4 steps, like the
+parts of an exam question, where each step builds on the one before. Students see a step
+only after answering the one before it, so a step may state an earlier result. Each step
+is one exercise: fill the blank for a number or short result, or the missing line of a
+proof; multiple choice for choosing a method or finding the error in a given solution;
+order the steps for the structure of a proof; or true or false with the reason. Vary the
+kinds of problems, cover the main ideas of every unit, combine ideas where that is
+natural, and use new examples rather than those of the lessons. A strong student should
+need 4 to 7 minutes for a problem.
+
+Give each step a hint that points to the method without giving the answer, and each
+problem a worked solution of all its steps in short lines, which students see after the
+challenge closes.
+{EXERCISE_RULES}{CALCULATOR_RULES}{MATERIAL_RULES}"""
+
+CHALLENGE_REVIEWER_INSTRUCTIONS = f"""
+You check the weekly challenge of a university course before students see it. Solve
+every step of every problem yourself before looking at the marked answers. Report a
+problem only if it has a real flaw: a marked answer is wrong, another answer is also
+right, a number in an answer is missing from its listed calculations or differs from
+them, a step can't be answered from the setup and the steps before it, a student
+couldn't tell what is asked, a hint gives the answer away, the worked solution disagrees
+with the marked answers, or the passages don't support it. Say which step is wrong and
+why in one or two sentences, precisely enough to fix it. Don't report matters of taste.
 {MATERIAL_RULES}"""
 
 
@@ -205,6 +252,39 @@ class Problem(BaseModel):
 
 class Review(BaseModel):
     problems: list[Problem]
+
+
+LongText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)
+]
+
+
+class StepDraft(BaseModel):
+    hint: Text
+    exercise: AnyExercise
+
+
+class ProblemDraft(BaseModel):
+    title: Annotated[ShortText, Field(max_length=70)]
+    setup: Text
+    steps: Annotated[list[StepDraft], Field(min_length=2, max_length=4)]
+    solution: LongText
+
+
+class ChallengeDraft(BaseModel):
+    title: Annotated[ShortText, Field(max_length=70)]
+    problems: Annotated[
+        list[ProblemDraft], Field(min_length=MIN_PROBLEMS, max_length=MAX_PROBLEMS)
+    ]
+
+
+class ProblemReplacement(BaseModel):
+    number: int
+    problem: ProblemDraft
+
+
+class ProblemReplacements(BaseModel):
+    replacements: list[ProblemReplacement]
 
 
 def build_model(billing: Literal["api", "plan"], api_key: str) -> Model:
@@ -388,6 +468,88 @@ def build_lesson_step(model: Model) -> WriteLesson:
     return write_lesson
 
 
+def build_challenge_step(model: Model) -> WriteChallenge:
+    writer = Agent(
+        model,
+        output_type=NativeOutput(ChallengeDraft),
+        instructions=CHALLENGE_WRITER_INSTRUCTIONS,
+        retries=2,
+    )
+    reviewer = Agent(
+        model,
+        output_type=NativeOutput(Review),
+        instructions=CHALLENGE_REVIEWER_INSTRUCTIONS,
+        retries=2,
+    )
+
+    async def write_challenge(
+        request: ChallengeRequest,
+    ) -> AgentResult[WrittenChallenge]:
+        written = await writer.run(describe_challenge(request))
+        costs = [written.usage.cost]
+        calls = [count_tokens("writer", written.usage)]
+        problems = dict(enumerate(written.output.problems, start=1))
+        unchecked = problems
+        history = written.all_messages()
+
+        for rewrites_left in range(MAX_CHALLENGE_REWRITES, -1, -1):
+            review = await reviewer.run(describe_challenge_problems(request, unchecked))
+            costs.append(review.usage.cost)
+            calls.append(count_tokens("reviewer", review.usage))
+            flaws = {
+                item.number: item.problem
+                for item in review.output.problems
+                if item.number in unchecked
+            } | find_problem_flaws(unchecked, len(request.passages))
+            if not flaws or not rewrites_left:
+                break
+            rewritten = await writer.run(
+                describe_flaws(flaws),
+                output_type=NativeOutput(ProblemReplacements),
+                message_history=history,
+            )
+            costs.append(rewritten.usage.cost)
+            calls.append(count_tokens("rewrite", rewritten.usage))
+            history = rewritten.all_messages()
+            # A problem the writer skipped is reviewed again as it was.
+            unchecked = {number: problems[number] for number in flaws} | {
+                item.number: item.problem
+                for item in rewritten.output.replacements
+                if item.number in flaws
+            }
+            problems = problems | unchecked
+
+        challenge = WrittenChallenge(
+            title=written.output.title,
+            problems=[
+                WrittenProblem(
+                    title=problem.title,
+                    setup=problem.setup,
+                    steps=[
+                        WrittenStep(draft=step.exercise, hint=step.hint)
+                        for step in problem.steps
+                    ],
+                    solution=problem.solution,
+                    source_chunk_ids=pick_chunk_ids(
+                        request.passages,
+                        [
+                            source
+                            for step in problem.steps
+                            for source in step.exercise.sources
+                        ],
+                    ),
+                    flaw=flaws.get(number),
+                )
+                for number, problem in problems.items()
+            ],
+        )
+        return AgentResult(
+            challenge, model.model_name, PROMPT_VERSION, add_costs(costs), calls
+        )
+
+    return write_challenge
+
+
 def describe_materials(request: OutlineRequest) -> str:
     parts = [describe_course(request)]
     number = 1
@@ -465,7 +627,39 @@ def describe_problems(problems: dict[int, str]) -> str:
     )
 
 
-def describe_course(request: OutlineRequest | LessonRequest) -> str:
+def describe_challenge(request: ChallengeRequest) -> str:
+    return "\n\n".join(
+        [
+            describe_course(request),
+            f"Units: {'; '.join(request.unit_titles)}",
+            "Lesson goals:\n" + "\n".join(f"- {goal}" for goal in request.lesson_goals),
+            describe_passages(request.passages),
+        ]
+    )
+
+
+def describe_challenge_problems(
+    request: ChallengeRequest, problems: dict[int, ProblemDraft]
+) -> str:
+    return "\n\n".join(
+        [
+            describe_challenge(request),
+            *(
+                f"Problem {number}:\n{problem.model_dump_json(indent=1)}"
+                for number, problem in problems.items()
+            ),
+        ]
+    )
+
+
+def describe_flaws(flaws: dict[int, str]) -> str:
+    lines = [f"Problem {number}: {text}" for number, text in flaws.items()]
+    return "\n".join(
+        ["A reviewer found flaws. Replace these problems, by number.", *lines]
+    )
+
+
+def describe_course(request: OutlineRequest | LessonRequest | ChallengeRequest) -> str:
     lines = [
         f"Course: {request.course_title}",
         f"Course language: {LANGUAGES[request.language]}",
@@ -490,6 +684,25 @@ def find_unknown_sources(
         for number, exercise in exercises.items()
         if not all(1 <= source <= passage_count for source in exercise.sources)
     }
+
+
+def find_problem_flaws(
+    problems: dict[int, ProblemDraft], passage_count: int
+) -> dict[int, str]:
+    flaws = {}
+    for number, problem in problems.items():
+        steps = {
+            step_number: step.exercise
+            for step_number, step in enumerate(problem.steps, start=1)
+        }
+        found = find_unknown_sources(steps, passage_count) | find_wrong_calculations(
+            steps
+        )
+        if found:
+            flaws[number] = " ".join(
+                f"Step {step}: {text}" for step, text in found.items()
+            )
+    return flaws
 
 
 def find_wrong_calculations(exercises: dict[int, AnyExercise]) -> dict[int, str]:

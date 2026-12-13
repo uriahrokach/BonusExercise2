@@ -634,6 +634,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Challenge
+         * @description This week's challenge, which is queued for writing when first opened.
+         */
+        get: operations["get_challenge_api_v1_courses__course_id__challenge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/challenge/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Challenge */
+        post: operations["retry_challenge_api_v1_courses__course_id__challenge_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/challenges/{challenge_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Challenge
+         * @description Starts the clock, or continues where the user left off.
+         */
+        post: operations["start_challenge_api_v1_challenges__challenge_id__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/challenges/{challenge_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Step
+         * @description Answers the problem's next step. Each step can be answered only once.
+         */
+        post: operations["answer_step_api_v1_challenges__challenge_id__answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/challenges/{challenge_id}/hints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Hint
+         * @description Shows the hint of the problem's next step, which costs points if it is right.
+         */
+        post: operations["take_hint_api_v1_challenges__challenge_id__hints_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/challenges/{challenge_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish Challenge */
+        post: operations["finish_challenge_api_v1_challenges__challenge_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/challenges/{challenge_id}/solutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Solutions
+         * @description Worked solutions and how everyone did, once the challenge has closed.
+         */
+        get: operations["get_solutions_api_v1_challenges__challenge_id__solutions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -660,6 +794,8 @@ export interface components {
              * Format: date-time
              */
             finished_at: string;
+            /** Challenge Score */
+            challenge_score: number | null;
         };
         /** AnswerInput */
         AnswerInput: {
@@ -670,6 +806,12 @@ export interface components {
             exercise_id: string;
             /** Response */
             response: components["schemas"]["MultipleChoiceResponse"] | components["schemas"]["TrueFalseResponse"] | components["schemas"]["MatchPairsResponse"] | components["schemas"]["FillBlankResponse"] | components["schemas"]["OrderStepsResponse"];
+        };
+        /** AnswerOutput */
+        AnswerOutput: {
+            /** Is Correct */
+            is_correct: boolean;
+            problem: components["schemas"]["SheetProblem"];
         };
         /** AnswerResult */
         AnswerResult: {
@@ -688,6 +830,54 @@ export interface components {
             explanation: string;
             /** Sources */
             sources: components["schemas"]["Source"][];
+        };
+        /** ChallengeOverview */
+        ChallengeOverview: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "waiting" | "ready" | "failed";
+            /** Id */
+            id?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Closes At */
+            closes_at?: string | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Minutes
+             * @default 30
+             */
+            minutes: number;
+            /**
+             * Hint Cost
+             * @default 5
+             */
+            hint_cost: number;
+            /**
+             * Problem Count
+             * @default 0
+             */
+            problem_count: number;
+            /**
+             * Previews
+             * @default []
+             */
+            previews: components["schemas"]["Preview"][];
+            entry?: components["schemas"]["EntryOutput"] | null;
+            /**
+             * Results
+             * @default []
+             */
+            results: components["schemas"]["ResultOutput"][];
+            /**
+             * Members
+             * @default 0
+             */
+            members: number;
+            last_week?: components["schemas"]["LastWeek"] | null;
         };
         /** ClaimOutput */
         ClaimOutput: {
@@ -732,6 +922,25 @@ export interface components {
             /** Instructions */
             instructions: string;
             role: components["schemas"]["Role"];
+        };
+        /** EntryOutput */
+        EntryOutput: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Deadline
+             * Format: date-time
+             */
+            deadline: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Score */
+            score: number;
+            /** Xp */
+            xp: number;
         };
         /** FeedbackInput */
         FeedbackInput: {
@@ -798,6 +1007,22 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+        };
+        /** LastWeek */
+        LastWeek: {
+            /**
+             * Challenge Id
+             * Format: uuid
+             */
+            challenge_id: string;
+            /** Title */
+            title: string;
+            /** Score */
+            score: number | null;
+            /** Place */
+            place: number | null;
+            /** Entries */
+            entries: number;
         };
         /** Leaderboard */
         Leaderboard: {
@@ -1039,6 +1264,18 @@ export interface components {
          * @enum {string}
          */
         PhaseStatus: "drafting" | "building" | "published" | "failed" | "archived";
+        /** Preview */
+        Preview: {
+            /** Title */
+            title: string;
+            /** Steps */
+            steps: number;
+        };
+        /** ProblemInput */
+        ProblemInput: {
+            /** Problem */
+            problem: number;
+        };
         /** ProgressOutput */
         ProgressOutput: {
             /** Lessons */
@@ -1051,6 +1288,22 @@ export interface components {
             cost_usd: number;
             /** Tokens */
             tokens: components["schemas"]["StepTokensOutput"][];
+        };
+        /** ResultOutput */
+        ResultOutput: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Display Name */
+            display_name: string;
+            /** Is You */
+            is_you: boolean;
+            /** Score */
+            score: number;
+            /** Minutes */
+            minutes: number;
         };
         /**
          * Role
@@ -1098,6 +1351,83 @@ export interface components {
             /** Exercises */
             exercises: number;
         };
+        /** Sheet */
+        Sheet: {
+            /**
+             * Challenge Id
+             * Format: uuid
+             */
+            challenge_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Deadline
+             * Format: date-time
+             */
+            deadline: string;
+            /** Problems */
+            problems: components["schemas"]["SheetProblem"][];
+        };
+        /** SheetProblem */
+        SheetProblem: {
+            /** Title */
+            title: string;
+            /** Setup */
+            setup: string;
+            /** Step Count */
+            step_count: number;
+            /** Steps */
+            steps: components["schemas"]["SheetStep"][];
+        };
+        /** SheetStep */
+        SheetStep: {
+            /** Content */
+            content: components["schemas"]["MultipleChoicePayload"] | components["schemas"]["TrueFalsePayload"] | components["schemas"]["MatchPairsPayload"] | components["schemas"]["FillBlankPayload"] | components["schemas"]["OrderStepsPayload"];
+            /** Hint */
+            hint: string | null;
+            /** Is Correct */
+            is_correct: boolean | null;
+        };
+        /** SolutionProblem */
+        SolutionProblem: {
+            /** Title */
+            title: string;
+            /** Setup */
+            setup: string;
+            /** Solution */
+            solution: string;
+            /** Steps */
+            steps: components["schemas"]["SolutionStep"][];
+        };
+        /** SolutionStep */
+        SolutionStep: {
+            /** Content */
+            content: components["schemas"]["MultipleChoicePayload"] | components["schemas"]["TrueFalsePayload"] | components["schemas"]["MatchPairsPayload"] | components["schemas"]["FillBlankPayload"] | components["schemas"]["OrderStepsPayload"];
+            /** Correct Response */
+            correct_response: components["schemas"]["MultipleChoiceResponse"] | components["schemas"]["TrueFalseResponse"] | components["schemas"]["MatchPairsResponse"] | components["schemas"]["FillBlankResponse"] | components["schemas"]["OrderStepsResponse"];
+            /** Explanation */
+            explanation: string;
+            /** Hint */
+            hint: string;
+            /**
+             * Your Result
+             * @enum {string}
+             */
+            your_result: "right" | "wrong" | "unanswered";
+            /** Percent Right */
+            percent_right: number | null;
+        };
+        /** Solutions */
+        Solutions: {
+            /** Title */
+            title: string;
+            /** Your Score */
+            your_score: number | null;
+            /** Entries */
+            entries: number;
+            /** Problems */
+            problems: components["schemas"]["SolutionProblem"][];
+        };
         /** Source */
         Source: {
             /** Filename */
@@ -1127,6 +1457,13 @@ export interface components {
             xp: number;
             /** Streak */
             streak: number;
+        };
+        /** StepAnswerInput */
+        StepAnswerInput: {
+            /** Problem */
+            problem: number;
+            /** Response */
+            response: components["schemas"]["MultipleChoiceResponse"] | components["schemas"]["TrueFalseResponse"] | components["schemas"]["MatchPairsResponse"] | components["schemas"]["FillBlankResponse"] | components["schemas"]["OrderStepsResponse"];
         };
         /** StepTokensOutput */
         StepTokensOutput: {
@@ -2510,6 +2847,229 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Activity"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_challenge_api_v1_courses__course_id__challenge_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChallengeOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_challenge_api_v1_courses__course_id__challenge_retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_challenge_api_v1_challenges__challenge_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_step_api_v1_challenges__challenge_id__answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepAnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerOutput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_hint_api_v1_challenges__challenge_id__hints_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_challenge_api_v1_challenges__challenge_id__finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryOutput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_solutions_api_v1_challenges__challenge_id__solutions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Solutions"];
                 };
             };
             /** @description Validation Error */

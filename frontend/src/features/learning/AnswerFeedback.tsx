@@ -84,6 +84,6 @@ export function AnswerFeedback({
 }
 
 /** Some accepted answers are LaTeX without the dollar signs. */
-function asFormula(text: string): string {
+export function asFormula(text: string): string {
   return text.includes("\\") && !text.includes("$") ? `$${text}$` : text;
 }

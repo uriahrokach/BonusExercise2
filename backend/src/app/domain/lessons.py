@@ -213,7 +213,7 @@ async def process_next_lesson(db: AsyncSession, write_lesson: WriteLesson) -> bo
         logger.exception("Could not write lesson %s", lesson.id)
         error = describe_failure(failure)
     else:
-        record_run(db, phase, "lesson", result)
+        record_run(db, phase.course_id, phase.id, "lesson", result)
         if count_good_exercises(result.output) < MIN_EXERCISES:
             error = TOO_FEW_EXERCISES
         else:

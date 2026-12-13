@@ -85,7 +85,7 @@ async def process_next_phase(db: AsyncSession, propose_outline: ProposeOutline) 
         phase.status = PhaseStatus.FAILED
         phase.error = describe_failure(error)
     else:
-        record_run(db, phase, "outline", result)
+        record_run(db, phase.course_id, phase.id, "outline", result)
         await start_building(db, phase, result.output)
     await db.commit()
     return True

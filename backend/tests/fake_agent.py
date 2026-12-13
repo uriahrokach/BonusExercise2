@@ -2,6 +2,12 @@
 
 from decimal import Decimal
 
+from app.agent.challenge import (
+    ChallengeRequest,
+    WrittenChallenge,
+    WrittenProblem,
+    WrittenStep,
+)
 from app.agent.lesson import LessonRequest, WrittenExercise, WrittenLesson
 from app.agent.outline import (
     KeptLesson,
@@ -123,3 +129,29 @@ async def write_lesson(request: LessonRequest) -> AgentResult[WrittenLesson]:
     exercises.append(exercises[0].model_copy(update={"problem": "Unclear"}))
     lesson = WrittenLesson(concept_card="$n!$", exercises=exercises)
     return AgentResult(lesson, "fake", 1, Decimal("0.20"), [WRITER_CALL, REVIEWER_CALL])
+
+
+CHALLENGE_CALL = CallTokens("writer", 20000, 0, 0, 6000)
+
+
+async def write_challenge(request: ChallengeRequest) -> AgentResult[WrittenChallenge]:
+    """Four problems of two steps, a typed one and a chosen one, and a flawed fifth."""
+    ids = [passage.chunk_id for passage in request.passages]
+    steps = [
+        WrittenStep(draft=EXERCISES[3], hint="Multiply 3 by 2 by 1"),
+        WrittenStep(draft=EXERCISES[0], hint="Go on to 4 and 5"),
+    ]
+    problems = [
+        WrittenProblem(
+            title=f"Problem {number}",
+            setup="Count orders of $n$ books.",
+            steps=steps,
+            solution="$3! = 6$, $5! = 120$",
+            source_chunk_ids=ids,
+            flaw=None,
+        )
+        for number in range(1, 5)
+    ]
+    problems.append(problems[0].model_copy(update={"flaw": "Wrong answer"}))
+    challenge = WrittenChallenge(title="Factorials", problems=problems)
+    return AgentResult(challenge, "fake", 1, Decimal("0.40"), [CHALLENGE_CALL])

@@ -11,6 +11,7 @@ from sqlalchemy.orm import contains_eager
 
 from app.db.models import (
     Attempt,
+    ChallengeEntry,
     Chunk,
     Exercise,
     Lesson,
@@ -158,7 +159,10 @@ async def get_stats(db: AsyncSession, user: User) -> Stats:
         select(LessonRun.finished_at, LessonRun.xp).where(LessonRun.user_id == user.id)
     )
     zone = ZoneInfo(user.timezone)
-    xp = 0
+    challenge_xp = await db.scalar(
+        select(func.sum(ChallengeEntry.xp)).where(ChallengeEntry.user_id == user.id)
+    )
+    xp = challenge_xp or 0
     days = set()
     for finished_at, run_xp in rows:
         xp += run_xp

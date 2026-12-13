@@ -118,11 +118,11 @@ Safety basics from day one: block and remove friend, leave course, owner can rem
 Every Sunday at 08:00 (course time zone) each course gets one challenge: 4–6 harder, multi-step problems covering the last 1–2 units, open until Saturday 23:59.
 
 - **Problem style:** exam-like. Multi-part derivations, a proof with a gap to fill, a physics problem with several steps, a coding task with hidden tests. Past exams in the material are used as style references.
-- **Format:** one attempt, timed (default 30 minutes, set by the owner), partial credit per step. Hints are available but cost points.
+- **Format:** one attempt, timed (30 minutes; owner-set length is not built yet), partial credit per step: 10 points a step, 5 with its hint, as a score out of 100. A step opens only after the one before it is answered, so a step may state an earlier result.
 - **Scoring:** correctness by step, then time as a tiebreaker. Results go to the course leaderboard and the friends feed.
-- **After it closes:** full worked solutions unlock, plus a "where people got stuck" summary for the group.
-- **Generation:** created on Thursday as a draft, so the owner can review it before Sunday. Generated with a stronger model and a stricter validation pass than lessons.
-- **Rewards:** XP multiplier, a weekly badge for the top 3, and a streak freeze for finishing.
+- **After it closes:** full worked solutions unlock, with the share of people who got each step right.
+- **Generation:** queued when a member first opens the Challenge tab in a week, so courses nobody visits cost nothing, and covers the last two units. No owner review, as with lessons. The lesson model writes it, a second call solves and reviews every step, problems with flaws are rewritten once, and code checks sources and calculations; problems still flawed are left out. A course owner can retry a challenge that failed.
+- **Rewards:** double XP (2 XP per point), counted in the weekly leaderboard and the feed. A weekly badge for the top 3 and a streak freeze for finishing are not built yet.
 
 ## Gamification
 

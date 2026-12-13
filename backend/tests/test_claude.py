@@ -8,20 +8,27 @@ from pydantic import BaseModel, ValidationError
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from app.agent.challenge import ChallengeRequest, WrittenChallenge
 from app.agent.claude import (
     MAX_LESSONS,
+    ChallengeDraft,
     ChangedIdea,
     KeptIdea,
     LessonDraft,
     LessonIdea,
     OutlineIdea,
     Problem,
+    ProblemDraft,
+    ProblemReplacement,
+    ProblemReplacements,
     Replacement,
     Replacements,
     ReshapedOutline,
     ReshapedUnit,
     Review,
+    StepDraft,
     UnitIdea,
+    build_challenge_step,
     build_lesson_step,
     build_outline_step,
 )
@@ -35,6 +42,7 @@ from app.agent.outline import (
     SourceMaterial,
 )
 from app.db.models import MaterialKind
+from app.exercises import AnyExercise
 from app.exercises.base import Calculation
 from fake_agent import EXERCISES
 
@@ -259,3 +267,75 @@ def test_writer_sees_the_lesson_it_improves_and_the_reviewer_does_not() -> None:
     writer, reviewer = prompts
     assert "Use bigger numbers" in writer and "secret 2" in writer
     assert "Use bigger numbers" not in reviewer and "secret 2" not in reviewer
+
+
+def problem_draft(title: str, first_step: AnyExercise = EXERCISES[3]) -> ProblemDraft:
+    return ProblemDraft(
+        title=title,
+        setup="Books on a shelf",
+        steps=[
+            StepDraft(hint="Count", exercise=first_step),
+            StepDraft(hint="Go on", exercise=EXERCISES[0]),
+        ],
+        solution="$3! = 6$",
+    )
+
+
+CHALLENGE_DRAFT = ChallengeDraft(
+    title="Orders", problems=[problem_draft(f"Problem {n}") for n in range(1, 5)]
+)
+CHALLENGE_REQUEST = ChallengeRequest(
+    course_title="הסתברות",
+    language="he",
+    instructions="",
+    unit_titles=["Week 1", "Week 2"],
+    lesson_goals=["Count orders"],
+    passages=PASSAGES,
+)
+
+
+def write_challenge(*answers: BaseModel) -> tuple[WrittenChallenge, list[str]]:
+    model, prompts = script(*answers)
+    step = build_challenge_step(model)
+    return asyncio.run(step(CHALLENGE_REQUEST)).output, prompts
+
+
+def test_challenge_problems_with_flaws_are_rewritten_once() -> None:
+    wrong = EXERCISES[3].model_copy(
+        update={"calculations": [Calculation(expression="3 * 2", result="5")]}
+    )
+    draft = CHALLENGE_DRAFT.model_copy(
+        update={
+            "problems": [problem_draft("Wrong", wrong), *CHALLENGE_DRAFT.problems[1:]]
+        }
+    )
+    fixed = problem_draft("Fixed")
+    challenge, prompts = write_challenge(
+        draft,
+        Review(problems=[Problem(number=3, problem="Step 2: two right answers")]),
+        ProblemReplacements(
+            replacements=[
+                ProblemReplacement(number=1, problem=fixed),
+                ProblemReplacement(number=3, problem=problem_draft("Again")),
+            ]
+        ),
+        Review(problems=[Problem(number=3, problem="Still unclear")]),
+    )
+
+    for text in ("Week 1; Week 2", "- Count orders", "text 2"):
+        assert text in prompts[0]
+    assert "Problem 1: Step 1: 3 * 2 is not 5." in prompts[2]
+    assert "Problem 3: Step 2: two right answers" in prompts[2]
+    assert [problem.title for problem in challenge.problems][:3] == [
+        "Fixed",
+        "Problem 2",
+        "Again",
+    ]
+    assert [problem.flaw for problem in challenge.problems] == [
+        None,
+        None,
+        "Still unclear",
+        None,
+    ]
+    assert challenge.problems[0].source_chunk_ids == [PASSAGES[0].chunk_id]
+    assert challenge.problems[0].steps[0].hint == "Count"

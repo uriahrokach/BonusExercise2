@@ -444,3 +444,59 @@ class Chunk(Base):
     page: Mapped[int | None]
     text: Mapped[str]
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+
+
+class ChallengeStatus(StrEnum):
+    WAITING = "waiting"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class Challenge(Base):
+    """A course's problems for one week. Waiting rows are the worker's queue.
+
+    Once ready, a challenge never changes.
+    """
+
+    __tablename__ = "challenges"
+    __table_args__ = (UniqueConstraint("course_id", "opens_at"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    course_id: Mapped[UUID] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), index=True
+    )
+    opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[ChallengeStatus] = mapped_column(
+        text_enum(ChallengeStatus, "challenge_status"), default=ChallengeStatus.WAITING
+    )
+    title: Mapped[str | None]
+    # Each with its steps' answer keys, which must never reach a learner before the
+    # challenge closes. See domain.challenges for the shape.
+    problems: Mapped[list[dict]] = mapped_column(JSONB, server_default="[]")
+    error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ChallengeEntry(Base):
+    """One user's only attempt at a challenge."""
+
+    __tablename__ = "challenge_entries"
+
+    challenge_id: Mapped[UUID] = mapped_column(
+        ForeignKey("challenges.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # By "problem.step", such as "0.1": whether it was answered right and whether
+    # its hint was taken.
+    steps: Mapped[dict[str, dict]] = mapped_column(JSONB, server_default="{}")
+    score: Mapped[int] = mapped_column(default=0)
+    xp: Mapped[int] = mapped_column(default=0)

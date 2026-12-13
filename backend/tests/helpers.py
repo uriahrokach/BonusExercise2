@@ -8,10 +8,12 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 import fake_agent
+from app.agent.challenge import WriteChallenge
 from app.agent.lesson import WriteLesson
 from app.agent.outline import ProposeOutline
 from app.config import Settings
 from app.db.models import EMBEDDING_DIMENSIONS, Chunk
+from app.domain.challenges import process_next_challenge
 from app.domain.google import TOKEN_URL
 from app.domain.lessons import process_next_lesson
 from app.domain.materials import process_next_material
@@ -132,6 +134,7 @@ def run_worker(
     storage: Storage,
     propose_outline: ProposeOutline = fake_agent.propose_outline,
     write_lesson: WriteLesson = fake_agent.write_lesson,
+    write_challenge: WriteChallenge = fake_agent.write_challenge,
 ) -> list[Chunk]:
     """Process everything that is waiting, then return all stored chunks."""
 
@@ -143,6 +146,8 @@ def run_worker(
             while await process_next_phase(db, propose_outline):
                 pass
             while await process_next_lesson(db, write_lesson):
+                pass
+            while await process_next_challenge(db, write_challenge):
                 pass
             chunks = await db.scalars(select(Chunk).order_by(Chunk.position))
             found = list(chunks)
