@@ -14,7 +14,12 @@ Team: Uriah Rokach (אוריה רוקח), Yael Chouraqui (יעל שורקי).
   - **Bubble sort (`bubble_sort_viz.c`, steps B.1–B.4):** step-by-step memory diagrams for `bus_bubble_sort` showing `BusLine` struct layout (`sizeof(BusLine) = 36` bytes / `0x24`), consecutive fake addresses (`0x1000`, `0x1024`, ...) and real runtime addresses, `start`, inclusive `end`, `end - i`, `j`, `j + 1`, `strcmp` results, and `swap_lines` before/after boxes;
   - **Quick sort (`quick_sort_viz.c`, steps B.5–B.8):** step-by-step trace of `bus_quick_sort` and Lomuto `partition` across recursion depths, tracking `start`, `end` (pivot), `next_slot`, `line`, and `pivot`, preserving consistent fake addresses relative to `arr_base`, guarding `one-past-end` (`pivot + 1`) against dereferencing, and supporting `distance` / `duration` / `frequency` modes with default or custom CLI inputs;
   - **Walkthroughs, code review & parity tests (steps B.1–B.3, B.5–B.6, B.8–B.11):** documented pointer walkthroughs and security/UB reviews (`B1_B3_bubble_sort_walkthrough.md`, `B5_B11_quick_sort_walkthrough.md`), plus `pytest` suites (`test_bubble_viz.py`, `test_quick_viz.py`) that compile and verify parity directly against the unmodified `bus_sort/c/sort_bus_lines.c`.
-- **Part C (optional):** _TODO: add Part C extension description and instructions here._
+- **Part C (extension of our own, `course_app/`):** a Duolingo-style course-learning web app. Members of a course upload its material (PDF, Word, PowerPoint, Markdown or text); an AI pipeline built on Claude turns each week into 3 to 5 short interactive lessons, and friends learn together:
+  - five exercise types (multiple choice, true/false with a reason, match pairs, fill the blank, order the steps), all graded on the server; answer keys never reach the browser before an answer is sent;
+  - every AI-written exercise is checked before learners see it: it must cite the course passages it came from, and its arithmetic is recomputed by a safe expression evaluator; flawed exercises are rewritten once or held back;
+  - XP, daily streaks, a course map, spaced review of finished lessons (Leitner boxes), friends with per-course privacy, a weekly leaderboard, an activity feed and a weekly challenge of multi-step problems with hints;
+  - course owners open and lock phases (weeks) for learners; learners can start any open phase;
+  - 203 automated backend tests (pytest against a real PostgreSQL), plus strict type checking and linting of the backend and frontend.
 
 ---
 
@@ -63,9 +68,29 @@ Team: Uriah Rokach (אוריה רוקח), Yael Chouraqui (יעל שורקי).
 - **Safe `one-past-end` pointer handling:** When `pivot == end`, the right recursive call receives `start = pivot + 1` (`arr_end + 1`). `safe_name()` verifies `ptr >= arr_base && ptr <= arr_end` before any dereference and prints `(one-past-end, do not dereference)` on base-case returns.
 - **CLI safety & automated parity verification:** Custom CLI inputs in `quick_sort_viz.c` are parsed with bounds checks (`NAME_LEN`, `MAX_CUSTOM_LINES`, and `strtol` validation). `test_bubble_viz.py` and `test_quick_viz.py` compile the unmodified `bus_sort/c/sort_bus_lines.c` at test time and assert exact output parity across all sort modes, ties, single-element arrays, already-sorted (`one-past-end`) inputs, and `+0x24` address spacing.
 
-### 4. Part C — Extension Design
+### 4. Part C — Course-learning app (`course_app/`)
 
-_TODO: document the architecture and design decisions for Part C here._
+```text
+  Browser (React + TypeScript)
+        │  typed client generated from the API's OpenAPI schema
+        ▼
+  FastAPI backend ──── PostgreSQL + pgvector (courses, lessons, answers, mastery)
+        │                    ▲
+        │ files              │ job queue in a Postgres table (no Redis)
+        ▼                    │
+  MinIO (S3) ◄──────── worker: extract text → chunk → embed (BGE-M3, local)
+                              → plan lessons → write exercises → validate → publish
+                                        │
+                                        ▼
+                               Claude (behind typed interfaces in app/agent/)
+```
+
+- **AI behind typed interfaces:** each pipeline step (plan a week, write a lesson, review it, write the weekly challenge) takes and returns Pydantic models, so the rest of the app never handles raw model output. Only `app/agent/claude.py` talks to the model, and tests swap in a fake writer (`tests/fake_agent.py`), so the whole pipeline is tested without AI calls.
+- **Checks on AI output:** a lesson's exercises must cite the chunks of material they came from (`source_chunk_ids`); `domain/calculator.py` evaluates the arithmetic the model wrote with a whitelist of Python AST nodes (no `eval`) and flags wrong results; a second model call reviews each exercise. Flawed exercises are rewritten once and dropped if still wrong. The tokens of every call are recorded per step, so the owner sees what each phase cost.
+- **Server-side grading:** exercises are plugins (`app/exercises/<type>.py`: a schema plus a grader, with a matching React component). The client gets exercises without their answers, and grades come only from the server.
+- **Immutable lessons:** a published lesson never changes. A fix creates a new version, and learners keep their progress on the old one.
+- **Spaced review (`domain/mastery.py`, `domain/review.py`):** each concept tag sits in one of five Leitner boxes (waits of 1, 3, 7, 14 and 30 days). A finished lesson is due for review at once; right first time moves it up a box, a mistake sends it back to box 1. A review picks up to 3 exercises per due lesson, most overdue first and previously missed ones first. With nothing due, learners can practise their weakest lessons, which earns no XP and only moves a lesson down.
+- **Hebrew support:** right-to-left layouts, UTF-8 throughout, and KaTeX for formulas inside Hebrew text.
 
 ---
 
@@ -99,14 +124,28 @@ _TODO: document the architecture and design decisions for Part C here._
 │   ├── Makefile                             Builds libbus_sort (.so / .dylib on macOS); check/test/run targets
 │   ├── pyproject.toml                       Python dependencies (uv), pytest and ruff config
 │   └── uv.lock                              Locked dependency versions
-└── memory_viz/                              Part B external memory & pointer visualization
+├── memory_viz/                              Part B external memory & pointer visualization
     ├── B1_B3_bubble_sort_walkthrough.md     Steps B.1–B.3 pointer analysis & manual trace
     ├── bubble_sort_viz.c                    Step B.4 external visualizer for bus_bubble_sort
     ├── test_bubble_viz.py                   pytest verification for bubble_sort_viz
     ├── B5_B11_quick_sort_walkthrough.md     Steps B.5–B.6 & B.9–B.11 walkthrough and code review
     ├── quick_sort_viz.c                     Step B.7 external visualizer for bus_quick_sort & partition
     ├── test_quick_viz.py                    Step B.8 parity & pointer-address tests vs original C
-    └── Makefile                             Strict C99 build (-Wall -Wextra -Wpedantic -Werror) & tests
+│   └── Makefile                             Strict C99 build (-Wall -Wextra -Wpedantic -Werror) & tests
+└── course_app/                              Part C course-learning app (own git history, merged in)
+    ├── README.md                            Full local setup guide
+    ├── docker-compose.yml                   PostgreSQL + pgvector and MinIO for local development
+    ├── docs/                                Product spec (SPEC.md) and UI mockups
+    ├── backend/                             Python 3.13, FastAPI, SQLAlchemy, Alembic (uv)
+    │   ├── src/app/api/                     HTTP endpoints
+    │   ├── src/app/domain/                  Logic: lessons, grading, XP, review, friends, challenge
+    │   ├── src/app/agent/                   Typed AI pipeline steps; claude.py is the only model caller
+    │   ├── src/app/exercises/               One file per exercise type: schema + grader
+    │   ├── src/app/workers/                 Background worker (extraction, embedding, lesson writing)
+    │   ├── alembic/                         Database migrations
+    │   └── tests/                           pytest suites (real Postgres via testcontainers)
+    └── frontend/                            React, Vite, TypeScript, TanStack Router/Query, Tailwind
+        └── src/                             Screens by feature, plus one component per exercise type
 ```
 
 ## How to run
@@ -165,9 +204,27 @@ Custom inputs via CLI:
 ./build/quick_sort_viz duration Alpha:10:45:5 Beta:20:15:8 Gamma:30:30:2
 ```
 
-### 4. Part C — Extension
+### 4. Part C — Course-learning app (`course_app/`)
 
-_TODO: add run instructions for Part C._
+Needs Docker, [uv](https://docs.astral.sh/uv/) and Node 20.19+. The full guide, including the Google sign-in setup, is in [`course_app/README.md`](course_app/README.md). In short:
+
+```bash
+cd course_app
+docker compose up -d                       # PostgreSQL + pgvector, MinIO
+cp backend/.env.example backend/.env       # then fill in the Google OAuth client
+```
+
+Then, each in its own terminal:
+
+```bash
+cd course_app/backend && uv sync && uv run alembic upgrade head && uv run fastapi dev src/app/main.py
+cd course_app/backend && uv run python -m app.workers.main    # first start downloads BGE-M3 (~2.3 GB)
+cd course_app/frontend && npm install && npm run dev          # open http://localhost:5173
+```
+
+- **Signing in** needs a Google OAuth client whose redirect URI is `http://localhost:5173/api/v1/auth/oauth/google/callback`.
+- **Writing lessons** calls Claude: set `CLAUDE_BILLING=api` with an `ANTHROPIC_API_KEY` (paid per use), or `CLAUDE_BILLING=plan` to use the Claude Code sign-in on that computer. Everything else works without either.
+- **Tests:** `cd course_app/backend && uv run pytest` (Docker must be running; the tests start their own PostgreSQL and MinIO and make no AI calls). Frontend checks: `cd course_app/frontend && npm run typecheck && npm run build`.
 
 ## Links
 
