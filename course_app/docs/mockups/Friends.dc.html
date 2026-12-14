@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Friends and leaderboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F5F1; font-family: Inter, sans-serif; color: #15161A; display: flex; flex-direction: column; overflow: hidden">
+
+  <header style="padding: 16px 20px 12px; background: #FFFFFF; border-bottom: 1px solid #E4E2DB; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px">Friends</h1>
+      <button aria-label="Add friend" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #E4E2DB; background: #FFFFFF; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#15161A" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg>
+      </button>
+    </div>
+    <div role="radiogroup" aria-label="Who sees your progress in Linear Algebra 1" style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-size: 12px; color: #5C5F66">Who sees your progress in this course</span>
+      <div style="display: flex; gap: 6px; background: #F6F5F1; border-radius: 12px; padding: 4px">
+        <sc-for list="{{ levels }}" as="lv" hint-placeholder-count="3">
+          <button role="radio" aria-checked="{{ lv.on }}" onClick="{{ lv.pick }}" style="flex: 1; min-height: 36px; border: none; border-radius: 9px; font-size: 13px; font-weight: 600; background: {{ lv.bg }}; color: {{ lv.ink }}; box-shadow: {{ lv.shadow }}">{{ lv.label }}</button>
+        </sc-for>
+      </div>
+    </div>
+  </header>
+
+  <main style="flex: 1; overflow: hidden; padding: 14px 20px 0; display: flex; flex-direction: column; gap: 12px">
+    <section style="background: #5B3FD6; color: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; align-items: center; gap: 12px">
+      <span style="width: 40px; height: 40px; border-radius: 50%; background: #FFFFFF; color: #5B3FD6; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">I</span>
+      <div style="flex: 1">
+        <div style="font-weight: 700; font-size: 14px">Itai challenged you to a duel</div>
+        <div style="font-size: 12px; opacity: 0.9">5 exercises from Week 4 · he scored 4/5</div>
+      </div>
+      <button style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: #FFFFFF; color: #3B2A99; font-weight: 700; font-size: 14px">Accept</button>
+    </section>
+
+    <section aria-label="This week's leaderboard" style="background: #FFFFFF; border: 1px solid #E4E2DB; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 700">This week · Linear Algebra 1</h2>
+        <span style="font-size: 12px; color: #5C5F66">Resets Sun</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px">
+        <span style="width: 18px; font-weight: 700; color: #B45309">1</span>
+        <span style="width: 30px; height: 30px; border-radius: 50%; background: #ECE8FF; color: #3B2A99; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center">N</span>
+        <span style="flex: 1; font-weight: 500">Noa</span><span style="font-weight: 600">1,860 XP</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px">
+        <span style="width: 18px; font-weight: 700; color: #5C5F66">2</span>
+        <span style="width: 30px; height: 30px; border-radius: 50%; background: #DCF5E3; color: #14532D; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center">I</span>
+        <span style="flex: 1; font-weight: 500">Itai</span><span style="font-weight: 600">1,420 XP</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; background: #FFE8DC; border-radius: 10px; margin: 0 -8px; padding: 0 8px">
+        <span style="width: 18px; font-weight: 700; color: #7C2D12">3</span>
+        <span style="width: 30px; height: 30px; border-radius: 50%; background: #C2410C; color: #FFFFFF; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center">U</span>
+        <span style="flex: 1; font-weight: 700">You</span><span style="font-weight: 700">1,240 XP</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px">
+        <span style="width: 18px; font-weight: 700; color: #5C5F66">4</span>
+        <span style="width: 30px; height: 30px; border-radius: 50%; background: #E4E2DB; color: #3A3C42; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center">M</span>
+        <span style="flex: 1; font-weight: 500">Maya</span><span style="font-weight: 600">980 XP</span>
+      </div>
+      <div style="font-size: 12px; color: #5C5F66; padding-top: 4px">2 members keep their progress private</div>
+    </section>
+
+    <section aria-label="Activity" style="display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 14px; font-weight: 700">Activity</h2>
+      <div style="background: #FFFFFF; border: 1px solid #E4E2DB; border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; font-size: 13px">
+        <span style="flex: 1"><strong style="font-weight: 600">Noa</strong> finished Week 4 with no mistakes</span>
+        <button aria-label="Cheer for Noa" style="min-height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid #E4E2DB; background: #FFFFFF; font-size: 12px; font-weight: 600">Cheer</button>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E4E2DB; border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; font-size: 13px">
+        <span style="flex: 1"><strong style="font-weight: 600">Maya</strong>'s 9-day streak ends tonight</span>
+        <button aria-label="Nudge Maya" style="min-height: 36px; padding: 0 10px; border-radius: 10px; border: none; background: #ECE8FF; color: #3B2A99; font-size: 12px; font-weight: 600">Nudge</button>
+      </div>
+    </section>
+  </main>
+
+  <nav aria-label="Main" style="display: flex; justify-content: space-around; background: #FFFFFF; border-top: 1px solid #E4E2DB; padding: 8px 8px 20px">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 60px; min-height: 44px; font-size: 11px; font-weight: 500; color: #5C5F66">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5C5F66" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Learn</a>
+    <a href="Lesson.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 60px; min-height: 44px; font-size: 11px; font-weight: 500; color: #5C5F66">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5C5F66" stroke-width="2" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/></svg>Review</a>
+    <a href="Challenge.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 60px; min-height: 44px; font-size: 11px; font-weight: 500; color: #5C5F66">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5C5F66" stroke-width="2" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M12 13v4M8 21h8M16 6h3v2a3 3 0 0 1-3 3M8 6H5v2a3 3 0 0 0 3 3"/></svg>Challenge</a>
+    <a href="Friends.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 60px; min-height: 44px; font-size: 11px; font-weight: 600; color: #C2410C">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>Friends</a>
+    <a href="Upload.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 60px; min-height: 44px; font-size: 11px; font-weight: 500; color: #5C5F66">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5C5F66" stroke-width="2" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>Course</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { level: 'Friends' };
+  }
+  renderVals() {
+    const levels = ['Private', 'Friends', 'Course'].map((label) => {
+      const on = this.state.level === label;
+      return {
+        label,
+        on: on ? 'true' : 'false',
+        bg: on ? '#FFFFFF' : 'transparent',
+        ink: on ? '#15161A' : '#5C5F66',
+        shadow: on ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+        pick: () => this.setState({ level: label })
+      };
+    });
+    return { levels };
+  }
+}
+</script>
+</body>
+</html>

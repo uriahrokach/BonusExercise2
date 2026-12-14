@@ -1,0 +1,271 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+
+/* Design tokens from docs/mockups/README.md */
+@theme {
+  --color-background: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-ink: #15161a;
+  --color-muted: #5c5f66;
+  --color-border: #e4e2db;
+  --color-primary: #c2410c;
+  --color-primary-soft: #ffe8dc;
+  --color-primary-shadow: #8a2e08;
+  --color-correct: #15803d;
+  --color-correct-soft: #dcf5e3;
+  --color-correct-text: #14532d;
+  --color-social: #5b3fd6;
+  --color-social-soft: #ece8ff;
+  --color-social-text: #3b2a99;
+  --color-xp: #b45309;
+  --font-sans: "Inter Variable", sans-serif;
+  --font-heading: "Space Grotesk Variable", sans-serif;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-enter: enter 400ms var(--ease-out) backwards;
+  --animate-pop: pop 400ms var(--ease-spring) backwards;
+  --animate-bump: bump 300ms ease-in-out;
+  --animate-shake: shake 400ms ease-in-out;
+  --animate-slide-up: slide-up 350ms var(--ease-drawer);
+  --animate-ring: ring 2s ease-in-out infinite;
+
+  /* Only opacity, translate and scale, which browsers can animate without redrawing. */
+  @keyframes enter {
+    from {
+      opacity: 0;
+      translate: var(--enter-from, 0 12px);
+    }
+  }
+  @keyframes leave {
+    to {
+      opacity: 0;
+      translate: var(--leave-to, 0);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.95;
+    }
+  }
+  @keyframes bump {
+    50% {
+      scale: 1.03;
+    }
+  }
+  @keyframes shake {
+    20% {
+      translate: -6px;
+    }
+    40% {
+      translate: 5px;
+    }
+    60% {
+      translate: -3px;
+    }
+    80% {
+      translate: 2px;
+    }
+  }
+  @keyframes ring {
+    50% {
+      scale: 1.08;
+    }
+  }
+  @keyframes slide-up {
+    from {
+      translate: 0 100%;
+    }
+  }
+  @keyframes slide-down {
+    to {
+      translate: 0 100%;
+    }
+  }
+}
+
+body {
+  @apply bg-background font-sans text-ink;
+}
+
+@layer base {
+  /* Buttons react the moment they are touched. */
+  button,
+  a {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      scale 160ms var(--ease-out),
+      background-color 150ms,
+      border-color 150ms,
+      color 150ms,
+      opacity 150ms;
+  }
+  button:not(:disabled):active,
+  a:active {
+    scale: 0.97;
+  }
+}
+
+.sheet {
+  width: 100%;
+  max-width: 28rem;
+  margin: auto auto 0;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  overscroll-behavior: contain;
+  /* Closed, which is also where it opens from. It closes faster than it opens. */
+  translate: 0 100%;
+  transition: 250ms var(--ease-drawer) allow-discrete;
+  transition-property: translate, opacity, overlay, display;
+
+  &::backdrop {
+    background: rgb(21 22 26 / 0.5);
+    opacity: 0;
+    transition: 250ms ease allow-discrete;
+    transition-property: opacity, overlay, display;
+  }
+  &[open] {
+    translate: 0 0;
+    transition-duration: 400ms;
+
+    &::backdrop {
+      opacity: 1;
+    }
+  }
+  @starting-style {
+    &[open] {
+      translate: 0 100%;
+
+      &::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+
+  @media (width >= 40rem) {
+    margin: auto;
+    border-radius: 1.5rem;
+    opacity: 0;
+    translate: 0 1rem;
+
+    &[open] {
+      opacity: 1;
+      transition-duration: 250ms;
+    }
+    @starting-style {
+      &[open] {
+        opacity: 0;
+        translate: 0 1rem;
+      }
+    }
+  }
+}
+
+/* Transitions between two states of the screen. See transitions.ts for the types.
+   What takes part in one can't be tapped until it ends, so the rest is left out. */
+html {
+  view-transition-name: none;
+}
+.page {
+  view-transition-name: page;
+}
+.question {
+  view-transition-name: question;
+}
+.explanation {
+  view-transition-name: explanation;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  mix-blend-mode: normal;
+}
+
+/* The old content is gone before the new content shows, so they never overlap. */
+::view-transition-old(page),
+::view-transition-old(question) {
+  animation: leave 90ms ease-out both;
+}
+::view-transition-new(page),
+::view-transition-new(question) {
+  animation: enter 250ms 70ms var(--ease-out) both;
+  --enter-from: 0;
+}
+html:active-view-transition-type(forward) {
+  &::view-transition-old(page) {
+    --leave-to: -16px;
+  }
+  &::view-transition-new(page) {
+    --enter-from: 24px;
+  }
+}
+html:active-view-transition-type(back) {
+  &::view-transition-old(page) {
+    --leave-to: 16px;
+  }
+  &::view-transition-new(page) {
+    --enter-from: -24px;
+  }
+}
+
+/* The next question. The explanation of the last one slides away. */
+html:active-view-transition-type(next) {
+  &::view-transition-old(question) {
+    --leave-to: -16px;
+  }
+  &::view-transition-new(question) {
+    --enter-from: 32px;
+  }
+  &::view-transition-old(explanation) {
+    animation: slide-down 250ms var(--ease-drawer) both;
+  }
+}
+
+/* A lesson slides over the whole course, and back down. */
+html:active-view-transition-type(open-lesson, close-lesson) {
+  view-transition-name: root;
+
+  & :is(.page, .question, .explanation) {
+    view-transition-name: none;
+  }
+}
+html:active-view-transition-type(open-lesson) {
+  &::view-transition-old(root) {
+    animation: none;
+  }
+  &::view-transition-new(root) {
+    animation: slide-up 400ms var(--ease-drawer);
+  }
+}
+html:active-view-transition-type(close-lesson) {
+  &::view-transition-old(root) {
+    z-index: 1;
+    animation: slide-down 300ms var(--ease-drawer) both;
+  }
+  &::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  *::backdrop,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
