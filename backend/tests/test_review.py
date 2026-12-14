@@ -54,7 +54,7 @@ def test_boxes_go_up_when_right_and_back_to_one_after_a_mistake() -> None:
     assert find_next_box(4, all_right=False) == 1
 
 
-def test_only_finished_lessons_are_reviewed_and_not_before_they_are_due(
+def test_finished_lessons_are_due_for_review_at_once(
     client: TestClient,
     course: str,
     lessons: list[str],  # noqa: F811
@@ -64,13 +64,32 @@ def test_only_finished_lessons_are_reviewed_and_not_before_they_are_due(
     assert client.post(f"{course}/review/runs").status_code == 409
 
     solve(client, lessons[0])
+    assert get_boxes(client, course) == [(2, True)]
     solve(client, lessons[1], mistakes=1)
-    # Right the first time waits 3 days, a mistake 1.
-    assert get_boxes(client, course) == [(2, False), (1, False)]
+    assert get_boxes(client, course) == [(2, True), (1, True)]
+    assert client.get(f"{course}/review").json()["due_ideas"] == 2
+
+
+def test_practice_when_nothing_is_due_earns_no_xp_and_only_mistakes_count(
+    client: TestClient,
+    course: str,
+    lessons: list[str],  # noqa: F811
+) -> None:
+    solve(client, lessons[0])
+    solve(client, lessons[1])
+    right = learn_answers(client, lessons)
+    play_review(client, course, right)
+    assert get_boxes(client, course) == [(3, False), (3, False)]
     overview = client.get(f"{course}/review").json()
-    assert overview["exercises"] == 0
-    assert overview["next_due_at"] is not None
-    assert client.post(f"{course}/review/runs").status_code == 409
+    assert (overview["exercises"], overview["due_ideas"]) == (0, 0)
+
+    result = play_review(client, course, right)
+    assert (result["xp"], result["is_practice"]) == (0, True)
+    assert get_boxes(client, course) == [(3, False), (3, False)]
+
+    result = play_review(client, course, right, mistakes=1)
+    assert result["xp"] == 0
+    assert sorted(box for box, _ in get_boxes(client, course)) == [1, 3]
 
 
 def test_a_review_moves_lessons_between_boxes_and_earns_xp(
@@ -83,7 +102,6 @@ def test_a_review_moves_lessons_between_boxes_and_earns_xp(
     solve(client, lessons[1], mistakes=1)
     xp_before = client.get(STATS).json()["xp"]
     right = learn_answers(client, lessons)
-    make_due(settings)
 
     overview = client.get(f"{course}/review").json()
     assert overview["due_ideas"] == 2
@@ -91,6 +109,7 @@ def test_a_review_moves_lessons_between_boxes_and_earns_xp(
     exercises = result["run"]["exercises"]
     assert overview["exercises"] == len(exercises) <= 8
     assert result["run"]["is_review"]
+    assert not result["is_practice"]
     assert {exercise["lesson_goal"] for exercise in exercises} == {
         "Page 1",
         "Page 2",

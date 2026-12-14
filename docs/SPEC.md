@@ -38,6 +38,8 @@ A course is a tree: course → phase → unit → lesson → exercise. Material 
 
 Each upload round creates a new phase, which is published when its lessons are ready; published phases are immutable versions. Every course has the same structure (one unit per week, divided into 3 to 5 short lessons about its main ideas), so the owner doesn't review an outline.
 
+A published phase starts locked: the owner opens it to learners on the Course tab, and can lock it again. A phase that replaces another keeps its open or locked state. Learners can start any open phase, so a missed week doesn't block the next one, but within a phase the lessons go in order. Owners and editors can play every phase.
+
 **Supported inputs (v1):** PDF (slides, lecture notes, exercise sheets, past exams), DOCX, PPTX, Markdown, images of handwritten notes (OCR / vision model), and pasted text. **Later:** YouTube or Panopto recordings via transcript, Moodle export.
 
 Flow for one update:
@@ -132,7 +134,7 @@ The loop is: short daily lesson → XP and streak → friends see it → weekly 
 - **Streak:** at least one lesson or review per day; one streak freeze earned per week. The day boundary follows the user's time zone.
 - **Hearts (optional, per course):** limit mistakes per lesson. Off by default, since university material is harder than language drills.
 - **Leagues:** weekly XP leagues among friends and course members; promotion and demotion only once there are enough users (later).
-- **Spaced review:** each concept tag sits in one of five Leitner boxes, waiting 1, 3, 7, 14 or 30 days. Finishing a lesson puts its tags in box 2, or box 1 after a mistake. A review answered right the first time moves a lesson's tags up a box; any mistake sends them back to box 1. The Review tab shows each finished lesson as Needs work (box 1), Learning (2–3) or Strong (4–5), by its weakest tag. A review takes up to 3 exercises from each due lesson, most overdue first and those missed before first, at most 8 in all. It plays in the lesson player and earns 5 XP per exercise right the first time, plus 10 for finishing.
+- **Spaced review:** each concept tag sits in one of five Leitner boxes, waiting 1, 3, 7, 14 or 30 days. Finishing a lesson puts its tags in box 2, or box 1 after a mistake, and makes it due at once, since reviews cost no AI calls. A review answered right the first time moves a lesson's tags up a box; any mistake sends them back to box 1. The Review tab shows each finished lesson as Needs work (box 1), Learning (2–3) or Strong (4–5), by its weakest tag. A review takes up to 3 exercises from each due lesson, most overdue first and those missed before first, at most 8 in all. It plays in the lesson player and earns 5 XP per exercise right the first time, plus 10 for finishing. When nothing is due, learners can practise their weakest lessons: practice earns no XP, and only a mistake moves a lesson (back to box 1), so practising early can't skip a wait.
 - **Exam mode:** set an exam date; the app ramps up review of all phases and surfaces past-exam-style problems in the final two weeks.
 
 ## System architecture

@@ -1,13 +1,12 @@
-from datetime import datetime, time, timedelta
+from datetime import datetime
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.api.deps import CurrentUserDep, MembershipDep
 from app.api.learning import RunOutput
-from app.db.models import LessonRun, User
+from app.db.models import LessonRun
 from app.db.session import SessionDep
 from app.domain import learning, review
 
@@ -33,18 +32,11 @@ class ReviewOverview(BaseModel):
     ideas: list[IdeaOutput]
 
 
-def find_end_of_today(user: User) -> datetime:
-    """Anything due today is due now, so a review can be done at any time of day."""
-    zone = ZoneInfo(user.timezone)
-    tomorrow = datetime.now(zone).date() + timedelta(days=1)
-    return datetime.combine(tomorrow, time(), zone)
-
-
 @router.get("/courses/{course_id}/review")
 async def get_review(
     db: SessionDep, user: CurrentUserDep, membership: MembershipDep
 ) -> ReviewOverview:
-    until = find_end_of_today(user)
+    until = review.find_end_of_today(user)
     ideas = await review.list_ideas(db, user.id, membership.course_id)
     due = review.sort_due(ideas, until)
     counts = await learning.count_exercises(db, [idea.lesson.id for idea in due])
@@ -71,10 +63,13 @@ async def start_review(
     db: SessionDep, user: CurrentUserDep, membership: MembershipDep
 ) -> RunOutput:
     ideas = await review.list_ideas(db, user.id, membership.course_id)
-    due = review.sort_due(ideas, find_end_of_today(user))
+    # With nothing due, practise the weakest lessons instead.
+    due = review.sort_due(ideas, review.find_end_of_today(user)) or review.sort_weakest(
+        ideas
+    )
     exercises = await review.pick_exercises(db, user.id, due)
     if not exercises:
-        raise HTTPException(409, "Nothing is due for review")
+        raise HTTPException(409, "Finish a lesson to review it")
     missed = await review.find_missed_ids(db, user.id)
     goals = {idea.lesson.id: idea.lesson.goal for idea in due}
     run = LessonRun(

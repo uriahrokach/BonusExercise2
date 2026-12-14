@@ -11,6 +11,7 @@ from helpers import (
     PDF,
     FakeGoogle,
     join,
+    open_phases,
     request_phase,
     run_sql,
     run_worker,
@@ -37,6 +38,7 @@ def lessons(
     run_worker(settings, storage)
     request_phase(client, course)
     run_worker(settings, storage)
+    open_phases(client, course)
     [unit] = client.get(f"{course}/path").json()
     return [f"/api/v1/lessons/{lesson['id']}" for lesson in unit["lessons"]]
 
@@ -305,3 +307,30 @@ def test_new_version_of_a_finished_lesson_stays_finished(
     # Its XP was earned in the first version.
     assert solve(client, kept)["xp"] == 0
     assert client.get(STATS).json()["xp"] == first["xp"]
+
+
+def test_learners_can_start_any_open_phase_but_go_in_order_within_one(
+    client: TestClient,
+    google: FakeGoogle,
+    course: str,
+    settings: Settings,
+    storage: Storage,
+    lessons: list[str],
+) -> None:
+    upload(client, course, "more.txt", b"more")
+    run_worker(settings, storage)
+    request_phase(client, course)
+    run_worker(settings, storage)
+    open_phases(client, course)
+
+    join(client, google, course, "itai")
+    sign_in_as(client, google, "itai")
+    first, second = client.get(f"{course}/path").json()
+    assert [lesson["state"] for lesson in first["lessons"]] == ["open", "locked"]
+    assert [lesson["state"] for lesson in second["lessons"]] == ["open"]
+    later = f"/api/v1/lessons/{second['lessons'][0]['id']}"
+    assert solve(client, later)["xp"] > 0
+    first, second = client.get(f"{course}/path").json()
+    assert [lesson["state"] for lesson in first["lessons"]] == ["open", "locked"]
+    assert [lesson["state"] for lesson in second["lessons"]] == ["done"]
+    assert client.post(f"{lessons[1]}/runs").status_code == 409

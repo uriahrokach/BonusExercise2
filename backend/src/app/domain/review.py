@@ -6,9 +6,10 @@ earliest due date of its tags, since a lesson's exercises are reviewed together.
 
 import random
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from itertools import groupby
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +45,13 @@ class Move:
     due_at: datetime
 
 
+@dataclass
+class Result:
+    moves: list[Move]
+    # Practice of lessons that weren't due, which earns no XP.
+    is_practice: bool
+
+
 async def list_ideas(db: AsyncSession, user_id: UUID, course_id: UUID) -> list[Idea]:
     lessons = await learning.list_published_lessons(db, course_id)
     finished_ids = await learning.find_finished_lesson_ids(db, user_id)
@@ -62,10 +70,23 @@ async def list_ideas(db: AsyncSession, user_id: UUID, course_id: UUID) -> list[I
     return ideas
 
 
+def find_end_of_today(user: User) -> datetime:
+    """Anything due today is due now, so a review can be done at any time of day."""
+    zone = ZoneInfo(user.timezone)
+    tomorrow = datetime.now(zone).date() + timedelta(days=1)
+    return datetime.combine(tomorrow, time(), zone)
+
+
 def sort_due(ideas: list[Idea], until: datetime) -> list[Idea]:
     """The due ideas, most overdue first."""
     due = [idea for idea in ideas if idea.is_due(until)]
     return sorted(due, key=lambda idea: idea.due_at or datetime.min.replace(tzinfo=UTC))
+
+
+def sort_weakest(ideas: list[Idea]) -> list[Idea]:
+    """For practice when nothing is due: lowest boxes first, then soonest due."""
+    far = datetime.max.replace(tzinfo=UTC)
+    return sorted(ideas, key=lambda idea: (idea.box, idea.due_at or far))
 
 
 def count_planned(due: list[Idea], counts: dict[UUID, int]) -> int:
@@ -97,17 +118,22 @@ async def find_missed_ids(db: AsyncSession, user_id: UUID) -> set[UUID]:
     return set(rows)
 
 
-async def finish_review(db: AsyncSession, run: LessonRun) -> list[Move]:
-    """Award its XP and move each lesson's tags up or back to the first box."""
+async def finish_review(
+    db: AsyncSession, run: LessonRun, until: datetime
+) -> Result | None:
+    """Award its XP and move each lesson's tags up or back to the first box.
+
+    Lessons due before until were due. In practice of lessons that weren't, only a
+    mistake moves a lesson, so practising early can't skip the wait.
+    """
     # One at a time per user, so a review can't earn its XP twice.
     await db.execute(select(User.id).where(User.id == run.user_id).with_for_update())
     await db.refresh(run)
     if run.finished_at or run.course_id is None:
-        return []
+        return None
     now = datetime.now(UTC)
     firsts = await learning.list_first_attempts(db, run.id)
     right = {attempt.exercise_id: attempt.is_correct for attempt in firsts}
-    run.xp = RIGHT_FIRST_TIME_XP * sum(right.values()) + FINISH_XP
     run.finished_at = now
 
     exercises = await db.scalars(
@@ -127,6 +153,9 @@ async def finish_review(db: AsyncSession, run: LessonRun) -> list[Move]:
     }
     # In course order, as the Review tab lists them.
     reviewed = [idea for idea in before.values() if idea.lesson.id in lesson_results]
+    is_practice = not any(idea.is_due(until) for idea in reviewed)
+    if not is_practice:
+        run.xp = RIGHT_FIRST_TIME_XP * sum(right.values()) + FINISH_XP
     await record_results(
         db,
         run.user_id,
@@ -134,6 +163,7 @@ async def finish_review(db: AsyncSession, run: LessonRun) -> list[Move]:
         {
             tag: lesson_results[idea.lesson.id]
             for idea in reviewed
+            if not (is_practice and lesson_results[idea.lesson.id])
             for tag in idea.lesson.concept_tags
         },
         now,
@@ -143,7 +173,7 @@ async def finish_review(db: AsyncSession, run: LessonRun) -> list[Move]:
         idea.lesson.id: idea
         for idea in await list_ideas(db, run.user_id, run.course_id)
     }
-    return [
+    moves = [
         Move(
             idea.lesson,
             idea.box,
@@ -152,3 +182,4 @@ async def finish_review(db: AsyncSession, run: LessonRun) -> list[Move]:
         )
         for idea in reviewed
     ]
+    return Result(moves, is_practice)

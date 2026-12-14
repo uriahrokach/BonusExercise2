@@ -370,6 +370,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phases/{phase_id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Open
+         * @description Open a published phase to learners, or lock it again.
+         */
+        put: operations["set_open_api_v1_phases__phase_id__open_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/phases/{phase_id}": {
         parameters: {
             query?: never;
@@ -1227,6 +1247,11 @@ export interface components {
             /** Chosen */
             chosen: number[];
         };
+        /** OpenInput */
+        OpenInput: {
+            /** Is Open */
+            is_open: boolean;
+        };
         /** OrderStepsPayload */
         OrderStepsPayload: {
             /**
@@ -1277,6 +1302,8 @@ export interface components {
             title: string;
             /** Phase Number */
             phase_number: number;
+            /** Phase Is Open */
+            phase_is_open: boolean;
             /** Lessons */
             lessons: components["schemas"]["PathLesson"][];
         };
@@ -1312,6 +1339,8 @@ export interface components {
             /** Number */
             number: number;
             status: components["schemas"]["PhaseStatus"];
+            /** Is Open */
+            is_open: boolean;
             /** Error */
             error: string | null;
             /** Feedback */
@@ -1445,6 +1474,11 @@ export interface components {
              * @default []
              */
             moves: components["schemas"]["Move"][];
+            /**
+             * Is Practice
+             * @default false
+             */
+            is_practice: boolean;
         };
         /** Sheet */
         Sheet: {
@@ -2446,6 +2480,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhaseOutput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_open_api_v1_phases__phase_id__open_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                phase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenInput"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

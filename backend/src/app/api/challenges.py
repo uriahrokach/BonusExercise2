@@ -11,7 +11,7 @@ from app.api.deps import CurrentUserDep, MembershipDep, OwnerDep, get_membership
 from app.db.models import Challenge, ChallengeEntry, ChallengeStatus, User
 from app.db.session import SessionDep
 from app.domain import challenges, social
-from app.domain.learning import list_published_lessons
+from app.domain.learning import list_open_lessons
 from app.exercises import AnyPayload, AnyResponse, build_correct_response
 
 router = APIRouter(tags=["challenges"])
@@ -137,7 +137,7 @@ async def get_challenge(
     now = datetime.now(UTC)
     challenge = await challenges.find_current(db, membership.course_id, now)
     if not challenge:
-        if not await list_published_lessons(db, membership.course_id):
+        if not await list_open_lessons(db, membership.course_id):
             return ChallengeOverview(status="none")
         await challenges.open_challenge(
             db, membership.course_id, ZoneInfo(user.timezone)

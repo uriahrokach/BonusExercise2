@@ -38,13 +38,17 @@ async def record_results(
     course_id: UUID,
     results: Mapping[str, bool],
     now: datetime,
+    due_now: bool = False,
 ) -> None:
-    """results says for each tag whether all its exercises were right the first time."""
+    """results says for each tag whether all its exercises were right the first time.
+
+    With due_now, the tags can be reviewed at once instead of after their wait.
+    """
     rows = await list_mastery(db, user_id, course_id)
     for tag, all_right in results.items():
         row = rows.get(tag)
         box = find_next_box(row.box if row else None, all_right)
-        due_at = now + timedelta(days=WAIT_DAYS[box - 1])
+        due_at = now if due_now else now + timedelta(days=WAIT_DAYS[box - 1])
         if row:
             row.box = box
             row.due_at = due_at

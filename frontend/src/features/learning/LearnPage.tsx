@@ -21,10 +21,14 @@ export function LearnPage({ courseId }: { courseId: string }) {
   if (isError) return <ErrorMessage>Couldn't load the lessons.</ErrorMessage>;
   if (!units) return null;
   if (units.length === 0) return <NoLessons courseId={courseId} />;
+  // Each open phase has a next lesson; the page starts at the first one.
+  const firstOpenId = units
+    .flatMap((unit) => unit.lessons)
+    .find((lesson) => lesson.state === "open")?.id;
   return (
     <div className="flex flex-col gap-8 overflow-x-hidden pb-4">
       {units.map((unit) => (
-        <UnitPath key={unit.id} courseId={courseId} unit={unit} />
+        <UnitPath key={unit.id} courseId={courseId} unit={unit} firstOpenId={firstOpenId} />
       ))}
     </div>
   );
@@ -50,11 +54,22 @@ function NoLessons({ courseId }: { courseId: string }) {
   );
 }
 
-function UnitPath({ courseId, unit }: { courseId: string; unit: PathUnit }) {
+interface UnitPathProps {
+  courseId: string;
+  unit: PathUnit;
+  firstOpenId: string | undefined;
+}
+
+function UnitPath({ courseId, unit, firstOpenId }: UnitPathProps) {
   return (
     <section className="flex flex-col gap-5">
-      <div className="rounded-2xl bg-primary p-4 text-surface">
-        <p className="text-xs font-semibold">PHASE {unit.phase_number}</p>
+      <div
+        className={`rounded-2xl p-4 ${unit.phase_is_open ? "bg-primary text-surface" : "bg-border text-ink"}`}
+      >
+        <p className="text-xs font-semibold">
+          PHASE {unit.phase_number}
+          {!unit.phase_is_open && " · NOT OPEN YET"}
+        </p>
         <h1 dir="auto" className="font-heading text-xl leading-tight font-bold">
           {unit.title}
         </h1>
@@ -63,7 +78,7 @@ function UnitPath({ courseId, unit }: { courseId: string; unit: PathUnit }) {
         {unit.lessons.map((lesson, index) => (
           <li
             key={lesson.id}
-            ref={lesson.state === "open" ? scrollIntoView : undefined}
+            ref={lesson.id === firstOpenId ? scrollIntoView : undefined}
             className="flex w-full flex-col items-center gap-3"
           >
             {lesson.state === "open" && <NextLessonCard lesson={lesson} />}

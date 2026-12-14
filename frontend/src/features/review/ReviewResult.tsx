@@ -23,11 +23,13 @@ export function ReviewResult({ courseId, result }: ReviewResultProps) {
     <>
       <main className="flex flex-1 flex-col gap-4 overflow-y-auto p-5 pt-8">
         <p className="text-center text-xs font-bold tracking-wide text-primary uppercase">
-          Review done
+          {result.is_practice ? "Practice done" : "Review done"}
         </p>
-        <p className="animate-pop text-center font-heading text-5xl font-bold text-xp">
-          +{result.xp} XP
-        </p>
+        {!result.is_practice && (
+          <p className="animate-pop text-center font-heading text-5xl font-bold text-xp">
+            +{result.xp} XP
+          </p>
+        )}
         <p className="animate-enter text-center text-muted [animation-delay:80ms]">
           {result.right_first_time} of {result.exercises} right the first time
         </p>

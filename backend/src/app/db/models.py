@@ -16,6 +16,7 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     Uuid,
+    false,
     func,
     text,
 )
@@ -224,6 +225,8 @@ class Phase(Base):
     status: Mapped[PhaseStatus] = mapped_column(
         text_enum(PhaseStatus, "status"), default=PhaseStatus.DRAFTING
     )
+    # Learners can play only open phases. The owner opens a new one when it's time.
+    is_open: Mapped[bool] = mapped_column(server_default=false())
     # Why the AI's work failed, worded for the owner.
     error: Mapped[str | None]
     # What the owner wanted to change in the phase that this one replaces.

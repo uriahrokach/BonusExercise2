@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUserDep, MembershipDep, get_membership
-from app.db.models import Attempt, Claim, Exercise, Lesson, LessonRun, Unit
+from app.db.models import Attempt, Claim, Exercise, Lesson, LessonRun, Role, Unit
 from app.db.session import SessionDep
 from app.domain import learning, review
 from app.exercises import AnyPayload, AnyResponse
@@ -28,6 +28,8 @@ class PathUnit(BaseModel):
     id: UUID
     title: str
     phase_number: int
+    # Locked phases are shown, so learners know what's coming, but can't be played.
+    phase_is_open: bool
     lessons: list[PathLesson]
 
 
@@ -85,25 +87,30 @@ class RunResult(BaseModel):
     right_first_time: int
     exercises: int
     moves: list[Move] = []
+    # A review of lessons that weren't due yet, which earns no XP.
+    is_practice: bool = False
 
 
 @router.get("/courses/{course_id}/path")
 async def get_path(db: SessionDep, membership: MembershipDep) -> list[PathUnit]:
     lessons = await learning.list_published_lessons(db, membership.course_id)
     finished_ids = await learning.find_finished_lesson_ids(db, membership.user_id)
-    next_lesson = learning.find_next_lesson(lessons, finished_ids)
+    open_ids = learning.find_open_lesson_ids(
+        lessons, finished_ids, sees_locked=membership.role != Role.LEARNER
+    )
     counts = await learning.count_exercises(db, [lesson.id for lesson in lessons])
 
     def get_state(lesson: Lesson) -> Literal["done", "open", "locked"]:
         if lesson.id in finished_ids:
             return "done"
-        return "open" if lesson is next_lesson else "locked"
+        return "open" if lesson.id in open_ids else "locked"
 
     return [
         PathUnit(
             id=unit.id,
             title=unit.title,
             phase_number=unit.phase.number,
+            phase_is_open=unit.phase.is_open,
             lessons=[
                 PathLesson(
                     id=lesson.id,
@@ -124,13 +131,15 @@ async def start_run(lesson_id: UUID, db: SessionDep, user: CurrentUserDep) -> Ru
     if not lesson:
         raise HTTPException(404, "Lesson not found")
     course_id = lesson.unit.phase.course_id
-    await get_membership(course_id, db, user)
+    membership = await get_membership(course_id, db, user)
 
     finished_ids = await learning.find_finished_lesson_ids(db, user.id)
     lessons = await learning.list_published_lessons(db, course_id)
-    is_next = lesson is learning.find_next_lesson(lessons, finished_ids)
-    if not is_next and lesson.id not in finished_ids:
-        raise HTTPException(409, "Finish the lessons before this one first")
+    open_ids = learning.find_open_lesson_ids(
+        lessons, finished_ids, sees_locked=membership.role != Role.LEARNER
+    )
+    if lesson.id not in open_ids and lesson.id not in finished_ids:
+        raise HTTPException(409, "This lesson isn't open yet")
 
     run = LessonRun(user_id=user.id, lesson_id=lesson.id)
     db.add(run)
@@ -247,14 +256,14 @@ async def claim_answer(attempt_id: UUID, db: SessionDep, run: OwnRunDep) -> None
 
 
 @router.post("/runs/{run_id}/finish")
-async def finish_run(db: SessionDep, run: OwnRunDep) -> RunResult:
+async def finish_run(db: SessionDep, user: CurrentUserDep, run: OwnRunDep) -> RunResult:
     if await learning.has_unsolved_exercises(db, run):
         raise HTTPException(409, "Some exercises are not solved yet")
     if run.lesson_id:
         await learning.finish_run(db, run)
-        moves = []
+        result = None
     else:
-        moves = await review.finish_review(db, run)
+        result = await review.finish_review(db, run, review.find_end_of_today(user))
     firsts = await learning.list_first_attempts(db, run.id)
     await db.commit()
     return RunResult(
@@ -268,6 +277,7 @@ async def finish_run(db: SessionDep, run: OwnRunDep) -> RunResult:
                 box_after=move.box_after,
                 due_at=move.due_at,
             )
-            for move in moves
+            for move in (result.moves if result else [])
         ],
+        is_practice=result.is_practice if result else False,
     )

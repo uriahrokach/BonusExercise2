@@ -360,3 +360,47 @@ def test_feedback_is_only_for_a_published_phase_with_nothing_else_in_the_works(
     assert client.post(f"{phase}/feedback", json={"feedback": "  "}).status_code == 422
     assert client.post(f"{phase}/feedback", json=FEEDBACK).status_code == 201
     assert client.post(f"{phase}/feedback", json=FEEDBACK).status_code == 409
+
+
+def test_owner_opens_and_locks_phases_and_a_replacement_stays_open(
+    client: TestClient,
+    google: FakeGoogle,
+    course: str,
+    settings: Settings,
+    storage: Storage,
+) -> None:
+    phase = start_phase(client, course, settings, storage)
+    run_worker(settings, storage)
+    [unit] = client.get(f"{course}/path").json()
+    # The owner can play a phase before learners can.
+    assert (unit["phase_is_open"], unit["lessons"][0]["state"]) == (False, "open")
+
+    join(client, google, course, "itai")
+    sign_in_as(client, google, "itai")
+    [unit] = client.get(f"{course}/path").json()
+    assert {lesson["state"] for lesson in unit["lessons"]} == {"locked"}
+    lesson = unit["lessons"][0]["id"]
+    assert client.post(f"/api/v1/lessons/{lesson}/runs").status_code == 409
+    assert client.get(f"{course}/challenge").json()["status"] == "none"
+    opening = client.put(f"{phase}/open", json={"is_open": True})
+    assert opening.status_code == 403
+
+    sign_in_as(client, google, "noa")
+    assert client.put(f"{phase}/open", json={"is_open": True}).json()["is_open"]
+    sign_in_as(client, google, "itai")
+    [unit] = client.get(f"{course}/path").json()
+    assert unit["phase_is_open"]
+    assert client.post(f"/api/v1/lessons/{lesson}/runs").status_code == 201
+
+    sign_in_as(client, google, "noa")
+    new = client.post(f"{phase}/feedback", json=FEEDBACK).json()
+    response = client.put(f"{PHASES}/{new['id']}/open", json={"is_open": True})
+    assert response.status_code == 409
+    run_worker(settings, storage)
+    [replacement] = client.get(f"{course}/phases").json()
+    assert (replacement["id"], replacement["is_open"]) == (new["id"], True)
+
+    client.put(f"{PHASES}/{new['id']}/open", json={"is_open": False})
+    sign_in_as(client, google, "itai")
+    [unit] = client.get(f"{course}/path").json()
+    assert {lesson["state"] for lesson in unit["lessons"]} == {"locked"}

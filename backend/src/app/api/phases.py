@@ -70,10 +70,16 @@ class FeedbackInput(BaseModel):
     ]
 
 
+class OpenInput(BaseModel):
+    is_open: bool
+
+
 class PhaseOutput(BaseModel):
     id: UUID
     number: int
     status: PhaseStatus
+    # Whether learners can play it, once published.
+    is_open: bool
     error: str | None
     # What the owner asked to change, and what the AI did about it.
     feedback: str
@@ -170,6 +176,18 @@ async def retry_phase(db: SessionDep, phase: OwnedPhaseDep) -> PhaseOutput:
     return await to_output(db, phase)
 
 
+@router.put("/phases/{phase_id}/open")
+async def set_open(
+    data: OpenInput, db: SessionDep, phase: OwnedPhaseDep
+) -> PhaseOutput:
+    """Open a published phase to learners, or lock it again."""
+    if phase.status != PhaseStatus.PUBLISHED:
+        raise HTTPException(409, "Only a published phase can be opened")
+    phase.is_open = data.is_open
+    await db.commit()
+    return await to_output(db, phase)
+
+
 @router.delete("/phases/{phase_id}", status_code=204)
 async def discard_phase(db: SessionDep, phase: OwnedPhaseDep) -> None:
     """Take a phase out of the course. Its files stay and can be used again."""
@@ -184,6 +202,7 @@ async def to_output(db: AsyncSession, phase: Phase) -> PhaseOutput:
             "id": phase.id,
             "number": phase.number,
             "status": phase.status,
+            "is_open": phase.is_open,
             "error": phase.error,
             "feedback": phase.feedback,
             "changes": phase.changes,

@@ -28,7 +28,7 @@ from app.db.models import (
     User,
 )
 from app.domain.agent_runs import describe_failure, record_run
-from app.domain.learning import list_published_lessons
+from app.domain.learning import list_open_lessons
 from app.domain.social import find_week_start
 
 MINUTES = 30
@@ -129,8 +129,8 @@ async def process_next_challenge(
 
 
 async def build_request(db: AsyncSession, course_id: UUID) -> ChallengeRequest:
-    """About the last units of the course, which are the ones learned this week."""
-    lessons = await list_published_lessons(db, course_id)
+    """About the last open units, which are the ones learned this week."""
+    lessons = await list_open_lessons(db, course_id)
     units = list(dict.fromkeys(lesson.unit for lesson in lessons))[-UNITS_COVERED:]
     covered: list[Lesson] = [lesson for lesson in lessons if lesson.unit in units]
     chunk_ids = list(

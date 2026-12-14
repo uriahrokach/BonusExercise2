@@ -155,3 +155,10 @@ def run_worker(
         return found
 
     return asyncio.run(run())
+
+
+def open_phases(client: TestClient, course: str) -> None:
+    """Open every published phase to learners, as the owner."""
+    for phase in client.get(f"{course}/phases").json():
+        if phase["status"] == "published":
+            client.put(f"/api/v1/phases/{phase['id']}/open", json={"is_open": True})

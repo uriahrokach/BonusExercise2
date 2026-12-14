@@ -330,7 +330,16 @@ async def finish_phase_if_done(db: AsyncSession, phase: Phase) -> None:
     if LessonStatus.FAILED in statuses:
         phase.status = PhaseStatus.FAILED
         return
-    # The phase this one replaces, if any. Learners had it until now.
+    # The phase this one replaces, if any. Learners had it until now, and the new
+    # one stays as open as it was.
+    replaced_is_open = await db.scalar(
+        select(Phase.is_open).where(
+            Phase.course_id == phase.course_id,
+            Phase.number == phase.number,
+            Phase.status == PhaseStatus.PUBLISHED,
+        )
+    )
+    phase.is_open = bool(replaced_is_open)
     await db.execute(
         update(Phase)
         .where(

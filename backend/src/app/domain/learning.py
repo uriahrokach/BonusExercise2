@@ -1,6 +1,7 @@
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from itertools import groupby
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -49,6 +50,12 @@ async def list_published_lessons(db: AsyncSession, course_id: UUID) -> Sequence[
     return lessons.all()
 
 
+async def list_open_lessons(db: AsyncSession, course_id: UUID) -> list[Lesson]:
+    """The lessons of phases that are open to learners."""
+    lessons = await list_published_lessons(db, course_id)
+    return [lesson for lesson in lessons if lesson.unit.phase.is_open]
+
+
 async def find_finished_lesson_ids(db: AsyncSession, user_id: UUID) -> set[UUID]:
     """The lessons the user finished, and all later versions of them."""
     finished = (
@@ -66,11 +73,23 @@ async def find_finished_lesson_ids(db: AsyncSession, user_id: UUID) -> set[UUID]
     return set(await db.scalars(select(finished.c.lesson_id)))
 
 
-def find_next_lesson(
-    lessons: Sequence[Lesson], finished_ids: Collection[UUID]
-) -> Lesson | None:
-    """The first unfinished lesson. The ones after it are locked."""
-    return next((item for item in lessons if item.id not in finished_ids), None)
+def find_open_lesson_ids(
+    lessons: Sequence[Lesson], finished_ids: Collection[UUID], sees_locked: bool
+) -> set[UUID]:
+    """The first unfinished lesson of each phase the user may play.
+
+    Phases can be started in any order, but within one the lessons go in order.
+    """
+    open_ids = set()
+    for phase, group in groupby(lessons, key=lambda lesson: lesson.unit.phase):
+        if not (phase.is_open or sees_locked):
+            continue
+        next_lesson = next(
+            (item for item in group if item.id not in finished_ids), None
+        )
+        if next_lesson:
+            open_ids.add(next_lesson.id)
+    return open_ids
 
 
 async def count_exercises(
@@ -163,6 +182,8 @@ async def finish_run(db: AsyncSession, run: LessonRun) -> None:
                 lesson.unit.phase.course_id,
                 dict.fromkeys(lesson.concept_tags, all(firsts)),
                 now,
+                # Reviews cost no AI calls, so a lesson can be reviewed straight away.
+                due_now=True,
             )
     run.finished_at = now
 

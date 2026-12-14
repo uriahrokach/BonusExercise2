@@ -52,8 +52,16 @@ export function ReviewPage({ courseId }: { courseId: string }) {
         <section className="flex flex-col gap-1 rounded-2xl bg-correct-soft p-5 text-correct-text">
           <h1 className="font-heading text-2xl font-bold">All caught up</h1>
           <p className="text-sm">
-            Next review: {formatDue(data.next_due_at).toLowerCase()}.
+            Next review: {formatDue(data.next_due_at).toLowerCase()}. You can practise your
+            weakest lessons now; it earns no XP.
           </p>
+          <Link
+            to="/courses/$courseId/review/play"
+            params={{ courseId }}
+            className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-correct font-heading font-bold text-surface uppercase"
+          >
+            Practise anyway
+          </Link>
         </section>
       )}
       <section className="flex flex-col gap-4">

@@ -6,6 +6,7 @@ import { Button } from "../../components/Button";
 import { ErrorMessage } from "../../components/ErrorMessage";
 import { materialsQuery } from "../materials/materials";
 import { CreateLessonsSheet } from "./CreateLessonsSheet";
+import { OpenSwitch } from "./OpenSwitch";
 import { getPhaseName, type Phase, phasesQuery, STATUS_LABELS } from "./phases";
 
 export function PhasesSection({ courseId }: { courseId: string }) {
@@ -19,18 +20,26 @@ export function PhasesSection({ courseId }: { courseId: string }) {
       {phases && phases.length > 0 && (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-surface px-4">
           {phases.map((phase) => (
-            <li key={phase.id}>
+            <li key={phase.id} className="flex items-center gap-3">
               <Link
                 to="/courses/$courseId/phases/$phaseId"
                 params={{ courseId, phaseId: phase.id }}
-                className="flex min-h-14 items-center justify-between gap-3 text-sm"
+                className="flex min-h-14 flex-1 items-center justify-between gap-3 text-sm"
               >
                 <span className="font-medium">{getPhaseName(phase, phases)}</span>
-                <span className="text-muted">{STATUS_LABELS[phase.status]}</span>
+                {phase.status !== "published" && (
+                  <span className="text-muted">{STATUS_LABELS[phase.status]}</span>
+                )}
               </Link>
+              {phase.status === "published" && <OpenSwitch courseId={courseId} phase={phase} />}
             </li>
           ))}
         </ul>
+      )}
+      {phases?.some((phase) => phase.status === "published") && (
+        <p className="text-xs text-muted">
+          Learners can play only open phases. New phases start locked.
+        </p>
       )}
       {phases && unfinished && (
         <p className="text-sm text-muted">
