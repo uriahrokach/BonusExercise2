@@ -25,6 +25,40 @@ Team: Uriah Rokach (אוריה רוקח), Yael Chouraqui (יעל שורקי).
 
 ## Architecture & Design
 
+How the three parts fit together. They were done in order, since each part is a prerequisite for the next:
+
+```text
+  Part A: Python bindings (mandatory)
+    fibonacci/   CFib in C ──ctypes──► fib() in Python
+    bus_sort/    Exercise 2 sorting in C ──ctypes──► validated Python API
+        │
+        │  memory_viz/ includes bus_sort/c/sort_bus_lines.h; its tests compile the
+        │  unmodified bus_sort/c/sort_bus_lines.c and compare the sorted results
+        ▼
+  Part B: memory visualization
+    memory_viz/  bubble_sort_viz, quick_sort_viz: pointer and memory traces of the Part A sorts
+        │
+        │  its own idea; it does not reuse the Exercise 2 code
+        ▼
+  Part C: own extension
+    course_app/  course-learning web app (FastAPI, PostgreSQL, React, Claude)
+```
+
+### 1. Part A — Warm-up (`fibonacci/`)
+
+```text
+  main.py ── fib(10) ──► fib_module.py ─────────────────► libfib.so ──► CFib(n)   (fib.c)
+                         ctypes.CDLL, path from __file__    built by make:
+                         argtypes = [c_int]                 gcc -shared -fPIC
+                         restype  = c_int
+  test_fib.py ──► fib_module.fib: base cases, fib(10), bad types (ArgumentError), int wraparound
+```
+
+- **Layered separation:** `fib.c` / `fib.h` hold pure C logic (`CFib`), `fib_module.py` encapsulates `ctypes.CDLL` loading (resolved relative to `__file__`) and explicit `argtypes = [ctypes.c_int]` / `restype = ctypes.c_int`, and `main.py` stays completely free of `ctypes` boilerplate.
+- **Boundary behavior documented in tests:** `test_fib.py` tests base and recursive cases (`0`, `1`, `10`) alongside FFI edge cases (`ctypes.ArgumentError` on floats/strings, negative inputs, and 32-bit `c_int` wraparound at `2**31`).
+
+### 2. Part A — Bus-Lines Python Binding (`bus_sort/`)
+
 ```text
   Python caller (demo.py / pytest / user script)
         │  list / iterable of Bus or (name, distance, duration, frequency)
@@ -36,18 +70,12 @@ Team: Uriah Rokach (אוריה רוקח), Yael Chouraqui (יעל שורקי).
         │  ctypes CDLL + explicit argtypes/restype (inclusive [start, end])
         ▼
   bus_sort/lib/libbus_sort.{so,dylib}  ◄──── compiled from bus_sort/c/{sort,test}_bus_lines.c
-        ▲
-        │  includes sort_bus_lines.h only (never modifies bus_sort/c/)
-  memory_viz/{bubble_sort_viz.c, quick_sort_viz.c}
-        └─ external educational executables + parity tests against unmodified C
+        │  sorts the array in place (bubble sort, quick sort)
+        ▼
+  sorted structs copied back into new Bus objects; the caller's input is never changed
+
+  bus_sort/c/main.c  ── the original C program, still built on its own (make run MODE=...)
 ```
-
-### 1. Part A — Warm-up (`fibonacci/`)
-
-- **Layered separation:** `fib.c` / `fib.h` hold pure C logic (`CFib`), `fib_module.py` encapsulates `ctypes.CDLL` loading (resolved relative to `__file__`) and explicit `argtypes = [ctypes.c_int]` / `restype = ctypes.c_int`, and `main.py` stays completely free of `ctypes` boilerplate.
-- **Boundary behavior documented in tests:** `test_fib.py` tests base and recursive cases (`0`, `1`, `10`) alongside FFI edge cases (`ctypes.ArgumentError` on floats/strings, negative inputs, and 32-bit `c_int` wraparound at `2**31`).
-
-### 2. Part A — Bus-Lines Python Binding (`bus_sort/`)
 
 - **Keep C algorithms authoritative, replace only `main()` I/O:** The sorting logic (`bus_bubble_sort`, Lomuto `partition`, `bus_quick_sort`, `compare_lines`) and verification helpers (`is_sorted_by_*`, `is_equal`) remain in C (`bus_sort/c/`). Python replaces the interactive stdin/stdout loop in `main.c` with pure functions (`sort_by_name`, `sort_by_distance`, `sort_by_duration`, `sort_by_frequency`) that never mutate the caller's input sequence.
 - **Memory ownership across FFI (zero cross-language `malloc`/`free`):** `to_c_array()` allocates a contiguous `(BusLine * n)()` `ctypes` array owned by Python, passes inclusive `(start, end)` pointers (`&arr[0]`, `&arr[n - 1]`) for in-place sorting in C, and `from_c_array()` copies the sorted structs back into immutable `Bus` objects.
@@ -62,6 +90,24 @@ Team: Uriah Rokach (אוריה רוקח), Yael Chouraqui (יעל שורקי).
 - **Hardening in `bus_sort/c/`:** Code-review fixes eliminated before-array pointer UB in `partition` (`next_slot = start` instead of `start - 1`) and `bus_quick_sort` (`if (pivot > start)` guard), prevented `size_t` underflow on empty ranges in `bus_bubble_sort`, fixed `is_equal` to check all 4 fields with multiplicity, and hardened `main.c` against `EOF` loops, `atoi`/`scanf` overflow, and over-long lines.
 
 ### 3. Part B — External Memory Visualization (`memory_viz/`)
+
+```text
+  bus_sort/c/sort_bus_lines.h ── BusLine, NAME_LEN, SortType (shared, never modified)
+        │ #include
+        ▼
+  bubble_sort_viz.c                         quick_sort_viz.c
+  mirrors bus_bubble_sort                   mirrors bus_quick_sort + Lomuto partition
+  prints per comparison:                    prints per step and recursion depth:
+    start, end, i, j, j + 1,                  start, end (pivot), next_slot, line,
+    strcmp result, swap box                   pivot, active/locked cells, swaps
+        │                                         │
+        └──────────── text memory diagrams ───────┘
+          fake addresses 0x1000 + k * 0x24 (sizeof(BusLine) = 36) next to real %p addresses
+
+  test_bubble_viz.py / test_quick_viz.py
+    compile the unmodified bus_sort/c/sort_bus_lines.c with gcc, then check that each
+    visualizer sorts exactly like it, in every mode, with ties and edge cases
+```
 
 - **Strictly non-invasive design:** Both `bubble_sort_viz.c` and `quick_sort_viz.c` include `../bus_sort/c/sort_bus_lines.h` to share `BusLine`, `NAME_LEN`, and `SortType`, while mirroring the exact pointer mechanics (`viz_bus_bubble_sort`, `viz_partition`, `viz_quick_sort_rec`) in standalone executables so `bus_sort/c/` remains untouched.
 - **Consistent virtual addresses + real addresses:** Every `BusLine` cell is mapped via `fake_addr()` to readable addresses starting at `0x1000` with stride `sizeof(BusLine) = 36` (`0x24`), displayed alongside real runtime addresses (`%p`). In `quick_sort_viz.c`, `VizContext` anchors `arr_base` and `arr_end` across all recursion depths so cell `[k]` keeps the same address (`0x1000 + k * 0x24`) throughout the entire trace, and `print_full_memory_cells()` labels every cell `(active)` or `(locked)` relative to `[sub_start, sub_end]`.
