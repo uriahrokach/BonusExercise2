@@ -1,7 +1,9 @@
 import ctypes
+import os
 
-# Load the shared library
-fib_lib = ctypes.CDLL("./libfib.so")
+# Load the shared library relative to this file so imports work from any cwd
+_LIB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "libfib.so")
+fib_lib = ctypes.CDLL(_LIB_PATH)
 
 # Explicitly define the argument types and return type for CFib
 fib_lib.CFib.argtypes = [ctypes.c_int]

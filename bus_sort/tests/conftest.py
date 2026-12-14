@@ -3,11 +3,13 @@
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # bus_sort/
-LIB = os.path.join(ROOT, "lib", "libbus_sort.so")
+_LIB_SUFFIX = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+LIB = os.path.join(ROOT, "lib", "libbus_sort" + _LIB_SUFFIX)
 
 
 def pytest_configure(config):
@@ -19,13 +21,15 @@ def pytest_configure(config):
     if not (shutil.which("make") and shutil.which(os.environ.get("CC", "gcc"))):
         if os.path.exists(LIB):
             return
-        raise pytest.UsageError("no make/gcc and no prebuilt lib/libbus_sort.so")
+        raise pytest.UsageError(f"no make/gcc and no prebuilt {LIB}")
     try:
         subprocess.run(
-            ["make", "-C", ROOT, "lib/libbus_sort.so"],
+            ["make", "-C", ROOT, "all"],
             check=True,
             capture_output=True,
             text=True,
         )
     except subprocess.CalledProcessError as err:
-        raise pytest.UsageError(f"building libbus_sort.so failed:\n{err.stderr}")
+        raise pytest.UsageError(
+            f"building {os.path.basename(LIB)} failed:\n{err.stderr}"
+        )

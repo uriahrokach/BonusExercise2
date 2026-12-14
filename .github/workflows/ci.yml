@@ -85,3 +85,25 @@ jobs:
 
       - name: Run the C program under valgrind (valid and hostile inputs)
         run: bash bus_sort/tests/memcheck.sh
+
+  fibonacci-and-viz:
+    name: Fibonacci & Part B memory visualization
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+
+      - name: Build and test fibonacci warm-up
+        working-directory: fibonacci
+        run: |
+          make clean all
+          uv run --with pytest python -m pytest -q test_fib.py
+
+      - name: Build and test Part B memory_viz (strict C99 + pytest)
+        working-directory: memory_viz
+        run: |
+          make clean all
+          uv run --with pytest python -m pytest -q test_bubble_viz.py test_quick_viz.py

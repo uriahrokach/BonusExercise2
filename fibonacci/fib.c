@@ -1,4 +1,4 @@
-#include "../fib.h"
+#include "fib.h"
 
 int CFib(int n) {
     if (n <= 1) {

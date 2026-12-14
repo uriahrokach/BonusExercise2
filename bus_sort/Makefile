@@ -5,7 +5,11 @@
 # new library. The original C program can also be built with CMake (CLion).
 CC ?= gcc
 CFLAGS ?= -Wall -Wextra
+ifeq ($(shell uname -s),Darwin)
+LIB = lib/libbus_sort.dylib
+else
 LIB = lib/libbus_sort.so
+endif
 PROGRAM = build/sort_lines
 SRC = c/sort_bus_lines.c c/test_bus_lines.c
 HDR = c/sort_bus_lines.h c/test_bus_lines.h
@@ -15,7 +19,7 @@ MODE ?= distance
 .DEFAULT_GOAL := all
 .PHONY: all help setup demo program run test lint format format-check check memcheck clean
 
-all: $(LIB) ## Build the shared library (lib/libbus_sort.so) for the Python binding
+all: $(LIB) ## Build the shared library (libbus_sort.so / .dylib on macOS) for the Python binding
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \

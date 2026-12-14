@@ -12,7 +12,7 @@ make check     # format check + lint + all tests
 ```
 
 The compiled library `lib/libbus_sort.so` is included, so nothing has to be compiled on Linux x86-64.
-On another platform, or after changing the C code, run `make` (needs `gcc`) and commit the new library.
+On macOS (`make` builds `lib/libbus_sort.dylib`), another platform, or after changing the C code, run `make` (needs `gcc`). Commit `lib/libbus_sort.so` when updating the Linux build.
 
 ## Makefile targets
 
