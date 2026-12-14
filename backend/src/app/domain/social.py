@@ -135,11 +135,12 @@ async def rank_week(
 ) -> list[Standing]:
     rows = await db.execute(
         select(LessonRun.user_id, func.sum(LessonRun.xp))
-        .join(Lesson)
-        .join(Unit)
-        .join(Phase)
+        # Outer joins, since a review has a course but no lesson.
+        .outerjoin(Lesson, Lesson.id == LessonRun.lesson_id)
+        .outerjoin(Unit, Unit.id == Lesson.unit_id)
+        .outerjoin(Phase, Phase.id == Unit.phase_id)
         .where(
-            Phase.course_id == course_id,
+            or_(Phase.course_id == course_id, LessonRun.course_id == course_id),
             LessonRun.finished_at >= since,
             LessonRun.user_id.in_([user.id for user in users]),
         )

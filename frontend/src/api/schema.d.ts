@@ -478,6 +478,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Review */
+        get: operations["get_review_api_v1_courses__course_id__review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/review/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Review */
+        post: operations["start_review_api_v1_courses__course_id__review_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/friends": {
         parameters: {
             query?: never;
@@ -988,6 +1022,22 @@ export interface components {
              */
             status: "ok";
         };
+        /** IdeaOutput */
+        IdeaOutput: {
+            /**
+             * Lesson Id
+             * Format: uuid
+             */
+            lesson_id: string;
+            /** Goal */
+            goal: string;
+            /** Box */
+            box: number;
+            /** Due At */
+            due_at: string | null;
+            /** Is Due */
+            is_due: boolean;
+        };
         /** InviteOutput */
         InviteOutput: {
             /** Token */
@@ -1137,6 +1187,23 @@ export interface components {
             /** Display Name */
             display_name: string;
             role: components["schemas"]["Role"];
+        };
+        /**
+         * Move
+         * @description Where a reviewed lesson's mastery went, from box 1 to 5.
+         */
+        Move: {
+            /** Lesson Goal */
+            lesson_goal: string;
+            /** Box Before */
+            box_before: number;
+            /** Box After */
+            box_after: number;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
         };
         /** MultipleChoicePayload */
         MultipleChoicePayload: {
@@ -1305,6 +1372,17 @@ export interface components {
             /** Minutes */
             minutes: number;
         };
+        /** ReviewOverview */
+        ReviewOverview: {
+            /** Exercises */
+            exercises: number;
+            /** Due Ideas */
+            due_ideas: number;
+            /** Next Due At */
+            next_due_at: string | null;
+            /** Ideas */
+            ideas: components["schemas"]["IdeaOutput"][];
+        };
         /**
          * Role
          * @enum {string}
@@ -1327,6 +1405,13 @@ export interface components {
             id: string;
             /** Content */
             content: components["schemas"]["MultipleChoicePayload"] | components["schemas"]["TrueFalsePayload"] | components["schemas"]["MatchPairsPayload"] | components["schemas"]["FillBlankPayload"] | components["schemas"]["OrderStepsPayload"];
+            /** Lesson Goal */
+            lesson_goal?: string | null;
+            /**
+             * Missed Before
+             * @default false
+             */
+            missed_before: boolean;
         };
         /** RunOutput */
         RunOutput: {
@@ -1341,6 +1426,11 @@ export interface components {
             concept_card: string;
             /** Exercises */
             exercises: components["schemas"]["RunExercise"][];
+            /**
+             * Is Review
+             * @default false
+             */
+            is_review: boolean;
         };
         /** RunResult */
         RunResult: {
@@ -1350,6 +1440,11 @@ export interface components {
             right_first_time: number;
             /** Exercises */
             exercises: number;
+            /**
+             * Moves
+             * @default []
+             */
+            moves: components["schemas"]["Move"][];
         };
         /** Sheet */
         Sheet: {
@@ -2546,6 +2641,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_api_v1_courses__course_id__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_review_api_v1_courses__course_id__review_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOutput"];
                 };
             };
             /** @description Validation Error */

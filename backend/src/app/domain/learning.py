@@ -22,6 +22,7 @@ from app.db.models import (
     Unit,
     User,
 )
+from app.domain.mastery import record_results
 
 FIRST_TRY_XP = 10
 LATER_TRY_XP = 5
@@ -52,7 +53,11 @@ async def find_finished_lesson_ids(db: AsyncSession, user_id: UUID) -> set[UUID]
     """The lessons the user finished, and all later versions of them."""
     finished = (
         select(LessonRun.lesson_id)
-        .where(LessonRun.user_id == user_id, LessonRun.finished_at.is_not(None))
+        .where(
+            LessonRun.user_id == user_id,
+            LessonRun.lesson_id.is_not(None),
+            LessonRun.finished_at.is_not(None),
+        )
         .cte("finished", recursive=True)
     )
     finished = finished.union(
@@ -125,13 +130,14 @@ async def has_unsolved_exercises(db: AsyncSession, run: LessonRun) -> bool:
     solved_ids = select(Attempt.exercise_id).where(
         Attempt.run_id == run.id, Attempt.is_correct
     )
+    in_run = (
+        Exercise.id.in_(run.exercise_ids)
+        if run.exercise_ids is not None
+        else Exercise.lesson_id == run.lesson_id
+    )
     unsolved = await db.scalar(
         select(Exercise.id)
-        .where(
-            Exercise.lesson_id == run.lesson_id,
-            Exercise.problem.is_(None),
-            Exercise.id.not_in(solved_ids),
-        )
+        .where(in_run, Exercise.problem.is_(None), Exercise.id.not_in(solved_ids))
         .limit(1)
     )
     return unsolved is not None
@@ -143,10 +149,22 @@ async def finish_run(db: AsyncSession, run: LessonRun) -> None:
     await db.refresh(run)
     if run.finished_at:
         return
-    if run.lesson_id not in await find_finished_lesson_ids(db, run.user_id):
-        firsts = await list_first_attempts(db, run.id)
-        run.xp = count_xp([attempt.is_correct for attempt in firsts])
-    run.finished_at = datetime.now(UTC)
+    now = datetime.now(UTC)
+    finished_ids = await find_finished_lesson_ids(db, run.user_id)
+    if run.lesson_id and run.lesson_id not in finished_ids:
+        attempts = await list_first_attempts(db, run.id)
+        firsts = [attempt.is_correct for attempt in attempts]
+        run.xp = count_xp(firsts)
+        lesson = await find_published_lesson(db, run.lesson_id)
+        if lesson:
+            await record_results(
+                db,
+                run.user_id,
+                lesson.unit.phase.course_id,
+                dict.fromkeys(lesson.concept_tags, all(firsts)),
+                now,
+            )
+    run.finished_at = now
 
 
 def count_xp(first_tries: list[bool]) -> int:

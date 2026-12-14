@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
+    CheckConstraint,
     Column,
     DateTime,
     Enum,
@@ -306,24 +307,36 @@ class Exercise(Base):
 
 
 class LessonRun(Base):
-    """One time a user plays a lesson."""
+    """One time a user plays a lesson, or a review of exercises from several."""
 
     __tablename__ = "lesson_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "(lesson_id is null) = "
+            "(course_id is not null and exercise_ids is not null)",
+            name="lesson_or_review",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    lesson_id: Mapped[UUID] = mapped_column(
+    # Missing for a review, which has course_id and exercise_ids instead.
+    lesson_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("lessons.id", ondelete="CASCADE"), index=True
     )
+    course_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), index=True
+    )
+    exercise_ids: Mapped[list[UUID] | None] = mapped_column(ARRAY(Uuid))
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     xp: Mapped[int] = mapped_column(default=0)
 
-    lesson: Mapped[Lesson] = relationship()
+    lesson: Mapped[Lesson | None] = relationship()
 
 
 class Attempt(Base):
@@ -500,3 +513,22 @@ class ChallengeEntry(Base):
     steps: Mapped[dict[str, dict]] = mapped_column(JSONB, server_default="{}")
     score: Mapped[int] = mapped_column(default=0)
     xp: Mapped[int] = mapped_column(default=0)
+
+
+class Mastery(Base):
+    """How well a user knows one concept tag of a course, and when to review it.
+
+    box goes from 1, due the next day, to 5, due a month later.
+    """
+
+    __tablename__ = "mastery"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    course_id: Mapped[UUID] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True
+    )
+    concept_tag: Mapped[str] = mapped_column(primary_key=True)
+    box: Mapped[int]
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

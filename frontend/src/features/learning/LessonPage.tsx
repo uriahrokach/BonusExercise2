@@ -13,14 +13,16 @@ import { Exercise, TYPE_LABELS } from "../../exercises";
 import type { ExerciseResponse } from "../../exercises/types";
 import { moveToNextQuestion } from "../../transitions";
 import { useCurrentCourse } from "../courses/queries";
+import { reviewQuery } from "../review/queries";
+import { ReviewResult } from "../review/ReviewResult";
 import { AnswerFeedback } from "./AnswerFeedback";
 import { LessonResult } from "./LessonResult";
 import { type AnswerResult, pathQuery, type Run, statsQuery } from "./queries";
 
-export function LessonFailedPage({ courseId }: { courseId: string }) {
+export function LessonFailedPage({ courseId, isReview = false }: { courseId: string; isReview?: boolean }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-3 p-5">
-      <ErrorMessage>Couldn't open this lesson.</ErrorMessage>
+      <ErrorMessage>{`Couldn't open this ${isReview ? "review" : "lesson"}.`}</ErrorMessage>
       <Link
         to="/courses/$courseId"
         params={{ courseId }}
@@ -43,7 +45,8 @@ export function LessonPage({ courseId, run }: { courseId: string; run: Run }) {
 function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
   const queryClient = useQueryClient();
   const isHebrew = useCurrentCourse()?.language === "he";
-  const [hasReadCard, setHasReadCard] = useState(false);
+  // A review mixes lessons, so it has no concept card.
+  const [hasReadCard, setHasReadCard] = useState(run.is_review);
   // The exercises still to solve. A wrong one goes back to the end.
   const [queue, setQueue] = useState(run.exercises);
   const [turn, setTurn] = useState(0);
@@ -71,6 +74,7 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
       Promise.all([
         // Also while the map is closed, so that it opens with the next lesson unlocked.
         queryClient.invalidateQueries({ ...pathQuery(courseId), refetchType: "all" }),
+        queryClient.invalidateQueries({ ...reviewQuery(courseId), refetchType: "all" }),
         queryClient.invalidateQueries(statsQuery),
       ]),
   });
@@ -89,6 +93,7 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
     if (next.length === 0) finish.mutate();
   }
 
+  if (finish.data && run.is_review) return <ReviewResult courseId={courseId} result={finish.data} />;
   if (finish.data) return <LessonResult courseId={courseId} result={finish.data} />;
   return (
     <>
@@ -97,6 +102,7 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
         solved={run.exercises.length - queue.length}
         total={run.exercises.length}
         isStarted={turn > 0}
+        isReview={run.is_review}
       />
       <main
         dir={isHebrew ? "rtl" : "ltr"}
@@ -106,6 +112,7 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
         {hasReadCard && current && (
           // A new turn starts without the previous answer.
           <div key={turn} className="question flex flex-col gap-4">
+            {run.is_review && <ReviewLabels exercise={current} />}
             <p dir="ltr" className="text-xs font-bold tracking-wide text-social uppercase">
               {TYPE_LABELS[current.content.type]}
             </p>
@@ -157,6 +164,22 @@ function LessonPlayer({ courseId, run }: { courseId: string; run: Run }) {
   );
 }
 
+/** Which lesson a review exercise is from, and why it came back. */
+function ReviewLabels({ exercise }: { exercise: Run["exercises"][number] }) {
+  return (
+    <div className="flex flex-col items-start gap-1.5 text-xs font-semibold">
+      <span className="rounded-full bg-social-soft px-2.5 py-1 text-social-text">
+        Review · <MathText>{exercise.lesson_goal ?? ""}</MathText>
+      </span>
+      {exercise.missed_before && (
+        <span dir="ltr" className="rounded-full bg-primary-soft px-2.5 py-1 text-primary">
+          You missed this one before
+        </span>
+      )}
+    </div>
+  );
+}
+
 function ConceptCard({ run }: { run: Run }) {
   return (
     <div className="question flex flex-col gap-4">
@@ -175,19 +198,22 @@ interface LessonHeaderProps {
   solved: number;
   total: number;
   isStarted: boolean;
+  isReview: boolean;
 }
 
-function LessonHeader({ courseId, solved, total, isStarted }: LessonHeaderProps) {
+function LessonHeader({ courseId, solved, total, isStarted, isReview }: LessonHeaderProps) {
   const navigate = useNavigate();
 
   const [isAsking, setIsAsking] = useState(false);
-  const leave = () => navigate({ to: "/courses/$courseId", params: { courseId } });
+  const leave = () =>
+    navigate({ to: isReview ? "/courses/$courseId/review" : "/courses/$courseId", params: { courseId } });
+  const kind = isReview ? "review" : "lesson";
 
   return (
     <header className="flex items-center gap-3 px-5 py-3">
       <button
         type="button"
-        aria-label="Close lesson"
+        aria-label={`Close ${kind}`}
         onClick={() => (isStarted ? setIsAsking(true) : leave())}
         className="flex size-11 items-center justify-center text-muted"
       >
@@ -202,14 +228,14 @@ function LessonHeader({ courseId, solved, total, isStarted }: LessonHeaderProps)
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>
-      <ProgressBar label="Lesson progress" value={solved} max={total} />
+      <ProgressBar label={isReview ? "Review progress" : "Lesson progress"} value={solved} max={total} />
       <span className="text-sm font-semibold text-muted">
         {solved}/{total}
       </span>
       {isAsking && (
         <ConfirmSheet
-          title="Leave this lesson?"
-          text="You'll start it from the beginning next time."
+          title={`Leave this ${kind}?`}
+          text={isReview ? "What you answered still counts." : "You'll start it from the beginning next time."}
           confirmLabel="Leave"
           onConfirm={leave}
           onClose={() => setIsAsking(false)}

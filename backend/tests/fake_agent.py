@@ -82,7 +82,7 @@ async def propose_outline(request: OutlineRequest) -> AgentResult[Outline]:
             lessons=[
                 LessonPlan(
                     goal=f"Page {passage.page}",
-                    concept_tags=["tag"],
+                    concept_tags=[f"page-{passage.page}"],
                     source_chunk_ids=[passage.chunk_id],
                 )
                 for passage in material.passages

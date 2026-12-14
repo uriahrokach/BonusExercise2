@@ -15,6 +15,7 @@ from app.api import (
     me,
     members,
     phases,
+    review,
     social,
 )
 from app.config import Settings
@@ -48,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         materials,
         phases,
         learning,
+        review,
         social,
         challenges,
     ):

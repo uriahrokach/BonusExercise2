@@ -13,7 +13,6 @@ import { LoadFailedPage } from "./components/LoadFailedPage";
 import { LoadingPage } from "./components/LoadingPage";
 import { LoginPage } from "./components/LoginPage";
 import { NotFoundPage } from "./components/NotFoundPage";
-import { PlaceholderPage } from "./components/PlaceholderPage";
 import { ChallengePage } from "./features/challenge/ChallengePage";
 import { ChallengeFailedPage, ChallengePlayPage } from "./features/challenge/ChallengePlayPage";
 import { startChallenge } from "./features/challenge/queries";
@@ -29,6 +28,8 @@ import { pathQuery, startRun, statsQuery } from "./features/learning/queries";
 import { materialsQuery } from "./features/materials/materials";
 import { PhasePage } from "./features/phases/PhasePage";
 import { phasesQuery } from "./features/phases/phases";
+import { reviewQuery, startReview } from "./features/review/queries";
+import { ReviewPage } from "./features/review/ReviewPage";
 import { getPageTransition } from "./transitions";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -118,6 +119,27 @@ const lessonRoute = createRoute({
   errorComponent: () => <LessonFailedPage {...lessonRoute.useParams()} />,
 });
 
+const reviewPlayRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/courses/$courseId/review/play",
+  // Each visit starts one new review, so only opening the page may load it.
+  preload: false,
+  gcTime: 0,
+  shouldReload: false,
+  loader: async ({ context, params }) => {
+    const [run] = await Promise.all([
+      startReview(params.courseId),
+      context.queryClient.ensureQueryData(coursesQuery),
+    ]);
+    return run;
+  },
+  component: () => {
+    const run = reviewPlayRoute.useLoaderData();
+    return <LessonPage key={run.id} courseId={reviewPlayRoute.useParams().courseId} run={run} />;
+  },
+  errorComponent: () => <LessonFailedPage {...reviewPlayRoute.useParams()} isReview />,
+});
+
 const challengePlayRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/courses/$courseId/challenges/$challengeId",
@@ -160,6 +182,7 @@ const routeTree = rootRoute.addChildren([
     coursesRoute,
     joinRoute,
     lessonRoute,
+    reviewPlayRoute,
     challengePlayRoute,
     courseRoute.addChildren([
       createRoute({
@@ -172,7 +195,9 @@ const routeTree = rootRoute.addChildren([
       createRoute({
         getParentRoute: () => courseRoute,
         path: "/review",
-        component: () => <PlaceholderPage title="Review" />,
+        loader: ({ context, params }) =>
+          context.queryClient.ensureQueryData(reviewQuery(params.courseId)),
+        component: () => <ReviewPage {...courseRoute.useParams()} />,
       }),
       createRoute({
         getParentRoute: () => courseRoute,

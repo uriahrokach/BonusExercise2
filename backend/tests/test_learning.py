@@ -84,7 +84,7 @@ def test_lesson_is_sent_without_its_answers(
     # The sixth exercise failed its checks.
     assert len(run["exercises"]) == 5
     for exercise in run["exercises"]:
-        assert set(exercise) == {"id", "content"}
+        assert set(exercise) == {"id", "content", "lesson_goal", "missed_before"}
     sent = json.dumps(run)
     for secret in ("answer", "correct", "accepted", "is_true", "explanation", "six"):
         assert secret not in sent
