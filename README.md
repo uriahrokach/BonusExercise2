@@ -16,6 +16,59 @@ Team: Uriah Rokach (אוריה רוקח), Yael Chouraqui (יעל שורקי).
   - **Walkthroughs, code review & parity tests (steps B.1–B.3, B.5–B.6, B.8–B.11):** documented pointer walkthroughs and security/UB reviews (`B1_B3_bubble_sort_walkthrough.md`, `B5_B11_quick_sort_walkthrough.md`), plus `pytest` suites (`test_bubble_viz.py`, `test_quick_viz.py`) that compile and verify parity directly against the unmodified `bus_sort/c/sort_bus_lines.c`.
 - **Part C (optional):** _TODO: add Part C extension description and instructions here._
 
+---
+
+## Architecture & Design
+
+```text
+  Python caller (demo.py / pytest / user script)
+        │  list / iterable of Bus or (name, distance, duration, frequency)
+        ▼
+  bus_sort/python/bus_sort_module.py
+        ├─ pydantic validation (Bus model) + MAX_LINES limit
+        ├─ ABI layout check (sizeof(BusLine) == 36, field offsets)
+        ├─ allocates Python-owned (BusLine * n) ctypes array
+        │  ctypes CDLL + explicit argtypes/restype (inclusive [start, end])
+        ▼
+  bus_sort/lib/libbus_sort.{so,dylib}  ◄──── compiled from bus_sort/c/{sort,test}_bus_lines.c
+        ▲
+        │  includes sort_bus_lines.h only (never modifies bus_sort/c/)
+  memory_viz/{bubble_sort_viz.c, quick_sort_viz.c}
+        └─ external educational executables + parity tests against unmodified C
+```
+
+### 1. Part A — Warm-up (`fibonacci/`)
+
+- **Layered separation:** `fib.c` / `fib.h` hold pure C logic (`CFib`), `fib_module.py` encapsulates `ctypes.CDLL` loading (resolved relative to `__file__`) and explicit `argtypes = [ctypes.c_int]` / `restype = ctypes.c_int`, and `main.py` stays completely free of `ctypes` boilerplate.
+- **Boundary behavior documented in tests:** `test_fib.py` tests base and recursive cases (`0`, `1`, `10`) alongside FFI edge cases (`ctypes.ArgumentError` on floats/strings, negative inputs, and 32-bit `c_int` wraparound at `2**31`).
+
+### 2. Part A — Bus-Lines Python Binding (`bus_sort/`)
+
+- **Keep C algorithms authoritative, replace only `main()` I/O:** The sorting logic (`bus_bubble_sort`, Lomuto `partition`, `bus_quick_sort`, `compare_lines`) and verification helpers (`is_sorted_by_*`, `is_equal`) remain in C (`bus_sort/c/`). Python replaces the interactive stdin/stdout loop in `main.c` with pure functions (`sort_by_name`, `sort_by_distance`, `sort_by_duration`, `sort_by_frequency`) that never mutate the caller's input sequence.
+- **Memory ownership across FFI (zero cross-language `malloc`/`free`):** `to_c_array()` allocates a contiguous `(BusLine * n)()` `ctypes` array owned by Python, passes inclusive `(start, end)` pointers (`&arr[0]`, `&arr[n - 1]`) for in-place sorting in C, and `from_c_array()` copies the sorted structs back into immutable `Bus` objects.
+- **Defense-in-depth input validation before C:**
+  - `Bus` (`pydantic.BaseModel` with `frozen=True, strict=True, extra="forbid"`) enforces the exact C domain rules (`name`: 1–20 chars matching `^[a-z0-9]+$`; `distance`: 0–1000; `duration`: 10–100; `frequency`: 1–50).
+  - `_to_bus()` re-validates even pre-built `Bus` objects (blocking `model_construct()` / `model_copy(update=...)` bypasses), and `_encode_name()` re-checks ASCII length and embedded NUL bytes before writing to the C `char[21]` buffer.
+  - `to_c_array()` enforces `BUS_SORT_MAX_LINES` (default `10,000`) lazily while iterating, preventing unbounded iterables or adversarial inputs from triggering `O(n^2)` stalls or `O(n)` quicksort stack overflow in C.
+- **ABI & pointer-contract guards:**
+  - `_check_layout()` runs at import time and raises `ImportError` if `sizeof(BusLine)` (`36`) or field offsets (`distance=24`, `duration=28`, `frequency=32` after `char name[21]` + 3 alignment bytes) do not match the C struct layout.
+  - `_call_c()` short-circuits empty inputs in Python so C never receives invalid `[start, start - 1]` bounds, and `_bounds()` verifies that the pointer span equals `(n - 1) * sizeof(BusLine)`.
+  - `_get_lib()` loads the OS-appropriate shared library (`.so` on Linux, `.dylib` on macOS, `.dll` on Windows, or `BUS_SORT_LIB` override) lazily on first C call and translates load/symbol errors into `LibraryLoadError`.
+- **Hardening in `bus_sort/c/`:** Code-review fixes eliminated before-array pointer UB in `partition` (`next_slot = start` instead of `start - 1`) and `bus_quick_sort` (`if (pivot > start)` guard), prevented `size_t` underflow on empty ranges in `bus_bubble_sort`, fixed `is_equal` to check all 4 fields with multiplicity, and hardened `main.c` against `EOF` loops, `atoi`/`scanf` overflow, and over-long lines.
+
+### 3. Part B — External Memory Visualization (`memory_viz/`)
+
+- **Strictly non-invasive design:** Both `bubble_sort_viz.c` and `quick_sort_viz.c` include `../bus_sort/c/sort_bus_lines.h` to share `BusLine`, `NAME_LEN`, and `SortType`, while mirroring the exact pointer mechanics (`viz_bus_bubble_sort`, `viz_partition`, `viz_quick_sort_rec`) in standalone executables so `bus_sort/c/` remains untouched.
+- **Consistent virtual addresses + real addresses:** Every `BusLine` cell is mapped via `fake_addr()` to readable addresses starting at `0x1000` with stride `sizeof(BusLine) = 36` (`0x24`), displayed alongside real runtime addresses (`%p`). In `quick_sort_viz.c`, `VizContext` anchors `arr_base` and `arr_end` across all recursion depths so cell `[k]` keeps the same address (`0x1000 + k * 0x24`) throughout the entire trace, and `print_full_memory_cells()` labels every cell `(active)` or `(locked)` relative to `[sub_start, sub_end]`.
+- **Safe `one-past-end` pointer handling:** When `pivot == end`, the right recursive call receives `start = pivot + 1` (`arr_end + 1`). `safe_name()` verifies `ptr >= arr_base && ptr <= arr_end` before any dereference and prints `(one-past-end, do not dereference)` on base-case returns.
+- **CLI safety & automated parity verification:** Custom CLI inputs in `quick_sort_viz.c` are parsed with bounds checks (`NAME_LEN`, `MAX_CUSTOM_LINES`, and `strtol` validation). `test_bubble_viz.py` and `test_quick_viz.py` compile the unmodified `bus_sort/c/sort_bus_lines.c` at test time and assert exact output parity across all sort modes, ties, single-element arrays, already-sorted (`one-past-end`) inputs, and `+0x24` address spacing.
+
+### 4. Part C — Extension Design
+
+_TODO: document the architecture and design decisions for Part C here._
+
+---
+
 ## Folder structure
 
 ```text
