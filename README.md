@@ -3,6 +3,11 @@
 Course: C/C++ for Practical Algorithmics (67315), winter 2026-2027.  
 Team: Uriah Rokach (אוריה רוקח), Yael Chouraqui (יעל שורקי).
 
+## Links
+
+- Git repository: https://github.com/uriahrokach/BonusExercise2
+- Video: https://www.youtube.com/watch?v=HLCUctOVIHw
+
 ## What was implemented
 
 - **Part A (mandatory), warm-up (`fibonacci/`):** a Python `ctypes` binding for `int CFib(int n)` (`fib.c` / `fib.h`), a clean wrapper module (`fib_module.py`), `main.py`, and `pytest` unit and edge-case tests (`test_fib.py`).
@@ -271,8 +276,3 @@ cd course_app/frontend && npm install && npm run dev          # open http://loca
 - **Signing in** needs a Google OAuth client whose redirect URI is `http://localhost:5173/api/v1/auth/oauth/google/callback`.
 - **Writing lessons** calls Claude: set `CLAUDE_BILLING=api` with an `ANTHROPIC_API_KEY` (paid per use), or `CLAUDE_BILLING=plan` to use the Claude Code sign-in on that computer. Everything else works without either.
 - **Tests:** `cd course_app/backend && uv run pytest` (Docker must be running; the tests start their own PostgreSQL and MinIO and make no AI calls). Frontend checks: `cd course_app/frontend && npm run typecheck && npm run build`.
-
-## Links
-
-- Git repository: https://github.com/uriahrokach/BonusExercise2
-- Video: https://www.youtube.com/watch?v=HLCUctOVIHw
