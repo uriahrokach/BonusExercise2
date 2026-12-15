@@ -275,4 +275,4 @@ cd course_app/frontend && npm install && npm run dev          # open http://loca
 ## Links
 
 - Git repository: https://github.com/uriahrokach/BonusExercise2
-- Video (YouTube, public, up to 2 minutes): _TODO: add YouTube link_
+- Video: https://www.youtube.com/watch?v=HLCUctOVIHw
